@@ -1,7 +1,8 @@
 name: 'Build Docker Image [HDRA Build Kit]'
-description: 'Build and optionally push a Docker image to ECR or GHCR, with optional Slack notification'
+description: 'Build  Docker image [GHCR / ECR]'
 
 inputs:
+  # --- Build inputs -----------------------------------------------------
   repository:
     description: 'Source repository to build'
     default: ${{ github.repository }}
@@ -30,37 +31,44 @@ inputs:
     default: 'alpine'
     type: string
   push:
-    description: 'Push image to registries after build'
+    description: 'Push image to the registry after build'
     default: false
     type: boolean
 
-  # --- Auth credentials -------------------------------------------------
-  # Registry is selected automatically:
-  #   * If aws_account_id + aws_region are provided -> push to Amazon ECR
-  #   * Otherwise -> push to GitHub Container Registry (ghcr.io)
+  # --- Registry selection ----------------------------------------------
+  registry:
+    description: 'Target registry: ghcr | ecr'
+    required: true
+    default: 'ghcr'
+    type: string
+  image_name:
+    description: 'Override the fully-qualified image repository. When empty it is derived from the registry.'
+    required: false
+    default: ''
+    type: string
+
+  # --- GHCR (GitHub Container Registry) auth ---------------------------
   github_token:
-    description: 'Token used to authenticate to GHCR and checkout (defaults to the job token)'
+    description: 'Token used for checkout and GHCR login (defaults to the job token).'
     default: ${{ github.token }}
     required: false
     type: string
-  goinstall_github_token:
-    description: 'Token mounted as the "github_token" build secret (e.g. for private go modules). Falls back to github_token.'
-    required: false
-    type: string
 
+  # --- ECR (Amazon Elastic Container Registry) auth --------------------
   aws_account_id:
-    description: 'AWS account id. When set (together with aws_region) the image is pushed to ECR.'
+    description: 'AWS account id for ECR.'
     required: false
+    default: ''
     type: string
   aws_region:
     description: 'AWS region for ECR.'
     required: false
+    default: ''
     type: string
-
-  # --- Slack (optional) -------------------------------------------------
-  slack_webhook_url:
-    description: 'Slack incoming webhook URL. When provided a build notification is sent.'
+  aws_role:
+    description: 'IAM role to assume for ECR access.'
     required: false
+    default: 'github-actions-ecr-access'
     type: string
 
 
@@ -75,8 +83,9 @@ outputs:
     description: 'Image Size'
     value: ${{ steps.image-digest.outputs.size }}
   registry:
-    description: 'Registry the image was prepared for (ecr | ghcr)'
-    value: ${{ steps.release-meta.outputs.registry }}
+    description: 'Registry the image was pushed to'
+    value: ${{ inputs.registry }}
+
 
 runs:
   using: "composite"
@@ -91,10 +100,11 @@ runs:
     - name: Process and prepare Slugs
       uses: rlespinasse/github-slug-action@v5
       with:
-        short-length: 8 # fixed to eight symbols for compatibility reasons and easy parsing later on
+        # fixed to eight symbols for compatibility reasons and easy parsing later on
+        short-length: 8 
 
-    # Decide target registry from the credentials provided, and compute the
-    # image name + a docker-safe tag (special symbols except '-' are not allowed).
+    # Compute the docker-safe tag and the fully-qualified image name for the
+    # selected registry. Special symbols except '-' are not allowed in tags.
     - name: Prepare image metadata
       id: release-meta
       shell: bash
@@ -102,35 +112,46 @@ runs:
         clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
         echo "clean_tag=${clean_tag}" >> "$GITHUB_OUTPUT"
 
-        if [[ -n '${{ inputs.aws_account_id }}' && -n '${{ inputs.aws_region }}' ]]; then
-          echo "registry=ecr" >> "$GITHUB_OUTPUT"
-          echo "image=${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.package }}" >> "$GITHUB_OUTPUT"
+        if [[ -n '${{ inputs.image_name }}' ]]; then
+          image='${{ inputs.image_name }}'
         else
-          echo "registry=ghcr" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${{ github.repository_owner }}/${{ inputs.package }}" >> "$GITHUB_OUTPUT"
+          case '${{ inputs.registry }}' in
+            ghcr)
+              image='ghcr.io/${{ github.repository_owner }}/${{ inputs.package }}'
+              ;;
+            ecr)
+              image='${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.package }}'
+              ;;
+            *)
+              echo "::error::Unsupported registry '${{ inputs.registry }}' (expected: ghcr | gcr | ecr)"
+              exit 1
+              ;;
+          esac
         fi
+        echo "image=${image}" >> "$GITHUB_OUTPUT"
 
-    # --- ECR path -----------------------------------------------------------
-    - name: Configure AWS credentials
-      if: ${{ steps.release-meta.outputs.registry == 'ecr' }}
-      uses: aws-actions/configure-aws-credentials@v4
-      with:
-        role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/github-actions-ecr-access
-        aws-region: ${{ inputs.aws_region }}
-
-    - name: Login to Amazon ECR
-      if: ${{ steps.release-meta.outputs.registry == 'ecr' }}
-      uses: aws-actions/amazon-ecr-login@v1
-
-    # --- GHCR path ----------------------------------------------------------
+    # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
-      if: ${{ steps.release-meta.outputs.registry == 'ghcr' }}
+      if: ${{ inputs.registry == 'ghcr' }}
       uses: docker/login-action@v3
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
         password: ${{ inputs.github_token }}
 
+    # --- ECR login --------------------------------------------------------
+    - name: Configure AWS credentials
+      if: ${{ inputs.registry == 'ecr' }}
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role }}
+        aws-region: ${{ inputs.aws_region }}
+
+    - name: Login to Amazon ECR
+      if: ${{ inputs.registry == 'ecr' }}
+      uses: aws-actions/amazon-ecr-login@v1
+
+    # --- Build and Push --------------------------------------------------
     - name: 'Docker Buildx Setup'
       uses: docker/setup-buildx-action@v3
 
@@ -152,10 +173,8 @@ runs:
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.clean_tag }}
-        # github_token build secret is mounted here so the Dockerfile can use
-        # `--mount=type=secret,id=github_token` during the build step.
         secrets: |
-          github_token=${{ inputs.goinstall_github_token || inputs.github_token }}
+          github_token=${{ inputs.github_token }}
 
     - name: Generate Image digest
       id: image-digest
@@ -166,19 +185,3 @@ runs:
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
         echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
-
-    # --- Slack (optional) ---------------------------------------------------
-    - name: Image Build Slack Event
-      if: ${{ inputs.slack_webhook_url != '' }}
-      id: slack-alert
-      uses: slackapi/slack-github-action@v1.27.0
-      with:
-        payload: |
-          {
-            "image_revision": "${{ steps.image-digest.outputs.tag }}",
-            "image_name": "${{ steps.image-digest.outputs.image }}",
-            "short_ref_sha": "${{ env.GITHUB_SHA_SHORT }}",
-            "image_size": "${{ steps.image-digest.outputs.size }}"
-          }
-      env:
-        SLACK_WEBHOOK_URL: ${{ inputs.slack_webhook_url }}
