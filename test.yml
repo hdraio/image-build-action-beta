@@ -10,7 +10,7 @@ jobs:
         id: test
         with:
           # token: abcDEF
-          context: ./test
+          context: .
           package: test-p
           repository: hdraio/image-build-action-beta.git
           tag: v0.0.0-test.01
