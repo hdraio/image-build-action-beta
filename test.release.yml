@@ -1,0 +1,80 @@
+name: Test Composite Action [Release Tagged]
+on: [push, workflow_dispatch]
+
+concurrency:
+  group: '${{ github.workflow }} @ ${{ github.ref }}'
+  cancel-in-progress: true
+
+permissions:
+  id-token: write
+  contents: read
+  packages: write
+  attestations: write
+
+jobs:
+  head-refs:
+    runs-on: ubuntu-latest
+
+    outputs:
+      slug: ${{ steps.release-meta.outputs.slug }}
+      sha: ${{ steps.release-meta.outputs.sha }}
+      branch: ${{ steps.release-meta.outputs.branch }}
+
+      tag: ${{ steps.release-meta.outputs.tag }}
+      ctag: ${{ steps.release-meta.outputs.ctag }}
+
+      ismain: ${{ steps.release-meta.outputs.ismain  }}
+
+
+    steps:
+    - name: Checkout TAG [${GITHUB_HEAD_REF}] Ref'
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: rlespinasse/github-slug-action@v5
+      with:
+         short-length: 8
+
+    # TODO: Port to https://github.com/docker/metadata-action action
+    - name: Set Release Meta
+      id: release-meta
+      run: |
+        echo "slug=${GITHUB_REF}" >> $GITHUB_OUTPUT
+        echo "sha=${GITHUB_SHA_SHORT}" >> $GITHUB_OUTPUT
+        echo "branch=${GITHUB_HEAD_REF_SLUG}" >> $GITHUB_OUTPUT
+
+        echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+        echo "ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_REF#refs/tags/})" >> $GITHUB_OUTPUT
+
+        echo "ismain=$(git branch -a --contains ${GITHUB_SHA_SHORT} | grep 'master$' | wc -l)" >> $GITHUB_OUTPUT
+
+
+
+  test-build-container:
+    runs-on: ubuntu-latest
+    needs: ['head-refs']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        id: test
+        with:
+          # token: abcDEF
+          context: ./test
+          package: test-p
+          repository: hdraio/image-build-action-beta.git
+          ref: ${{ needs.head-refs.outputs.tag }}
+          tag: ${{ needs.head-refs.outputs.tag }}
+          push: false
+          build-args: 
+            SLACK_WEBHOOK_URL: ${{ secrets.ARKIS_IMAGE_BUILD_SLACK_WEBHOOK_URL }}
+            AWS_ACCOUNT_ID: ${{ secrets.ARKIS_ECR_AWS_ACCOUNT_ID }}
+            AWS_REGION: ${{ vars.ARKIS_ECR_AWS_REGION }}
+            GOINSTALL_GITHUB_TOKEN: ${{ secrets.ARKIS_GOINSTALL_GITHUB_TOKEN }}
+      - name: Verify output
+        run: |
+          echo "Output: ${{ steps.test.outputs.image }}:${{ steps.test.outputs.tag }} [ ${{ steps.test.outputs.size }} ]"
+
+
+
+
