@@ -193,7 +193,7 @@ runs:
       shell: bash
       run: |
         echo "${{ steps.docker-build.outputs.digest }}"
-        SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} --format '{{ .VirtualSize }}')
+        SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} --format '{{ .Size }}')
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
         echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
