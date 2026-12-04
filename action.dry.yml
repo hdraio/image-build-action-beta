@@ -34,6 +34,15 @@ inputs:
     description: 'Push image to the registry after build'
     default: false
     type: boolean
+  build_args:
+    description: |
+      Extra Docker build args, newline-separated KEY=VALUE pairs. Example:
+        build_args: |
+          ARG_ONE=value1
+          ARG_TWO=value2
+    required: false
+    default: ''
+    type: string
 
   # --- Registry selection ----------------------------------------------
   registry:
@@ -76,6 +85,7 @@ outputs:
   image:
     description: "Image"
     value: ${{ steps.image-digest.outputs.image }}
+
   tag:
     description: 'Image TAG'
     value: ${{ steps.image-digest.outputs.tag }}
@@ -173,8 +183,10 @@ runs:
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.clean_tag }}
+          ${{ inputs.build_args }}
         secrets: |
           github_token=${{ inputs.github_token }}
+
 
     - name: Generate Image digest
       id: image-digest
