@@ -1,7 +1,8 @@
-name: 'Build Image [HDRA Build Kit]'
-description: 'Build Docker Image'
+name: 'Build Docker Image [HDRA Build Kit]'
+description: 'Build  Docker image [GHCR / ECR]'
 
 inputs:
+  # --- Build inputs -----------------------------------------------------
   repository:
     description: 'Source repository to build'
     default: ${{ github.repository }}
@@ -30,21 +31,70 @@ inputs:
     default: 'alpine'
     type: string
   push:
-    description: 'Push image to registries after build'
+    description: 'Push image to the registry after build'
     default: false
     type: boolean
+  build_args:
+    description: |
+      Extra Docker build args, newline-separated KEY=VALUE pairs. Example:
+        build_args: |
+          ARG_ONE=value1
+          ARG_TWO=value2
+    required: false
+    default: ''
+    type: string
+
+  # --- Registry selection ----------------------------------------------
+  registry:
+    description: 'Target registry: ghcr | ecr'
+    required: true
+    default: 'ghcr'
+    type: string
+  image_name:
+    description: 'Override the fully-qualified image repository. When empty it is derived from the registry.'
+    required: false
+    default: ''
+    type: string
+
+  # --- GHCR (GitHub Container Registry) auth ---------------------------
+  github_token:
+    description: 'Token used for checkout and GHCR login (defaults to the job token).'
+    default: ${{ github.token }}
+    required: false
+    type: string
+
+  # --- ECR (Amazon Elastic Container Registry) auth --------------------
+  aws_account_id:
+    description: 'AWS account id for ECR.'
+    required: false
+    default: ''
+    type: string
+  aws_region:
+    description: 'AWS region for ECR.'
+    required: false
+    default: ''
+    type: string
+  aws_role:
+    description: 'IAM role to assume for ECR access.'
+    required: false
+    default: 'github-actions-ecr-access'
+    type: string
 
 
 outputs:
   image:
     description: "Image"
     value: ${{ steps.image-digest.outputs.image }}
+
   tag:
     description: 'Image TAG'
     value: ${{ steps.image-digest.outputs.tag }}
   size:
     description: 'Image Size'
     value: ${{ steps.image-digest.outputs.size }}
+  registry:
+    description: 'Registry the image was pushed to'
+    value: ${{ inputs.registry }}
 
 
 runs:
@@ -55,31 +105,63 @@ runs:
       with:
         repository: "${{ inputs.repository }}"
         ref: "${{ inputs.ref }}"
-        token: "${{ github.token }}"
+        token: "${{ inputs.github_token }}"
 
     - name: Process and prepare Slugs
       uses: rlespinasse/github-slug-action@v5
       with:
-        short-length: 8 # fixed to eight symbols for compatibility reasons and easy parsing later on
+        # fixed to eight symbols for compatibility reasons and easy parsing later on
+        short-length: 8 
 
-    - name: Process and prepare Slugs
+    # Compute the docker-safe tag and the fully-qualified image name for the
+    # selected registry. Special symbols except '-' are not allowed in tags.
+    - name: Prepare image metadata
       id: release-meta
+      shell: bash
       run: |
-        echo "clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')" >> $GITHUB_OUTPUT
-        echo "image=${{
-                format('ghcr.io/{0}/{1}',
-                github.repository_owner,
-                inputs.package
-                )
-              }}" >> $GITHUB_OUTPUT
+        clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
+        echo "clean_tag=${clean_tag}" >> "$GITHUB_OUTPUT"
 
+        if [[ -n '${{ inputs.image_name }}' ]]; then
+          image='${{ inputs.image_name }}'
+        else
+          case '${{ inputs.registry }}' in
+            ghcr)
+              image='ghcr.io/${{ github.repository_owner }}/${{ inputs.package }}'
+              ;;
+            ecr)
+              image='${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.package }}'
+              ;;
+            *)
+              echo "::error::Unsupported registry '${{ inputs.registry }}' (expected: ghcr | gcr | ecr)"
+              exit 1
+              ;;
+          esac
+        fi
+        echo "image=${image}" >> "$GITHUB_OUTPUT"
+
+    # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
+      if: ${{ inputs.registry == 'ghcr' }}
       uses: docker/login-action@v3
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
-        password: ${{ github.token }}
+        password: ${{ inputs.github_token }}
 
+    # --- ECR login --------------------------------------------------------
+    - name: Configure AWS credentials
+      if: ${{ inputs.registry == 'ecr' }}
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role }}
+        aws-region: ${{ inputs.aws_region }}
+
+    - name: Login to Amazon ECR
+      if: ${{ inputs.registry == 'ecr' }}
+      uses: aws-actions/amazon-ecr-login@v1
+
+    # --- Build and Push --------------------------------------------------
     - name: 'Docker Buildx Setup'
       uses: docker/setup-buildx-action@v3
 
@@ -101,12 +183,17 @@ runs:
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.clean_tag }}
+          ${{ inputs.build_args }}
+        secrets: |
+          github_token=${{ inputs.github_token }}
+
 
     - name: Generate Image digest
       id: image-digest
+      shell: bash
       run: |
-        echo ${{ steps.docker-build.outputs.digest }}
+        echo "${{ steps.docker-build.outputs.digest }}"
         SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} --format '{{ .VirtualSize }}')
-        echo "size=${SIZE}" >> $GITHUB_OUTPUT
-        echo "tag=${{ steps.release-meta.outputs.clean_tag }}"  >> $GITHUB_OUTPUT
-        echo "image=${{ steps.release-meta.outputs.image }}"    >> $GITHUB_OUTPUT
+        echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
+        echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
+        echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
