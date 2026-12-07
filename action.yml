@@ -43,6 +43,15 @@ inputs:
     required: false
     default: ''
     type: string
+  build_secrets:
+    description: |
+      Extra Docker build secrets, newline-separated KEY=VALUE pairs. Example:
+        build_secrets: |
+          SECRET_ONE=value1
+          SECRET_TWO=value2
+    required: false
+    default: ''
+    type: string
 
   # --- Registry selection ----------------------------------------------
   registry:
@@ -186,6 +195,7 @@ runs:
           ${{ inputs.build_args }}
         secrets: |
           github_token=${{ inputs.github_token }}
+          ${{ inputs.build_secrets }}
 
 
     - name: Generate Image digest
