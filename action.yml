@@ -19,6 +19,7 @@ inputs:
   context:
     description: 'Docker buildx context'
     default: '.'
+    required: true
     type: string
   package:
     description: 'Name of the package under ./docker to build'
@@ -30,6 +31,10 @@ inputs:
     required: true
     default: 'alpine'
     type: string
+  load:
+    description: 'Load image on the job worker'
+    default: false
+    type: boolean
   push:
     description: 'Push image to the registry after build'
     default: false
@@ -94,15 +99,15 @@ outputs:
   image:
     description: "Image"
     value: ${{ steps.image-digest.outputs.image }}
-
   tag:
     description: 'Image TAG'
     value: ${{ steps.image-digest.outputs.tag }}
   size:
     description: 'Image Size'
     value: ${{ steps.image-digest.outputs.size }}
+
   registry:
-    description: 'Registry the image was pushed to'
+    description: 'Image Registry'
     value: ${{ inputs.registry }}
 
 
@@ -110,13 +115,13 @@ runs:
   using: "composite"
   steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v6
       with:
         repository: "${{ inputs.repository }}"
         ref: "${{ inputs.ref }}"
         token: "${{ inputs.github_token }}"
 
-    - name: Process and prepare Slugs
+    - name: Process and prepare slugs
       uses: rlespinasse/github-slug-action@v5
       with:
         # fixed to eight symbols for compatibility reasons and easy parsing later on
@@ -142,7 +147,7 @@ runs:
               image='${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.package }}'
               ;;
             *)
-              echo "::error::Unsupported registry '${{ inputs.registry }}' (expected: ghcr | gcr | ecr)"
+              echo "::error::Unsupported registry '${{ inputs.registry }}' (expected: ghcr | ecr)"
               exit 1
               ;;
           esac
@@ -172,7 +177,7 @@ runs:
 
     # --- Build and Push --------------------------------------------------
     - name: 'Docker Buildx Setup'
-      uses: docker/setup-buildx-action@v3
+      uses: docker/setup-buildx-action@v4
 
     - name: 'Build and push container'
       uses: docker/build-push-action@v6
@@ -186,7 +191,7 @@ runs:
             steps.release-meta.outputs.image,
             steps.release-meta.outputs.clean_tag)
           }}
-        load: true
+        load: ${{ inputs.load }}
         push: ${{ inputs.push }}
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
@@ -202,8 +207,10 @@ runs:
       id: image-digest
       shell: bash
       run: |
-        echo "${{ steps.docker-build.outputs.digest }}"
         SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} --format '{{ .Size }}')
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
         echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
+        echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} [ ${SIZE} ]"
+        echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
+
