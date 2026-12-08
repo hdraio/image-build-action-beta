@@ -114,12 +114,6 @@ runs:
         ref: "${{ inputs.ref }}"
         token: "${{ inputs.github_token }}"
 
-    - name: Debug Output
-      id: debug-data
-      shell: bash
-      run: |
-        ls -la src
-
     - name: Process and prepare slugs
       uses: rlespinasse/github-slug-action@v5
       with:
