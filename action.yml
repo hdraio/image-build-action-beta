@@ -132,7 +132,7 @@ runs:
         token: "${{ inputs.github_token }}"
 
     - name: Debug Output
-      id: release-meta
+      id: debug-data
       shell: bash
       run: |
         ls -la 
