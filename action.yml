@@ -26,7 +26,7 @@ inputs:
     required: true
   package:
     description: 'Name of the package under ./docker to build'
-    default: ${{ github.repository }}
+    default: ${{ github.event.repository.name }}
     required: true
   flavour:
     description: 'Image flavour to build'
