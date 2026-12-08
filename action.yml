@@ -135,7 +135,7 @@ runs:
       id: debug-data
       shell: bash
       run: |
-        ls -la 
+        ls -la src
 
     - name: Process and prepare slugs
       uses: rlespinasse/github-slug-action@v5
