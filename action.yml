@@ -10,12 +10,13 @@ inputs:
   ref:
     description: 'Git ref to build from'
     required: true
+    default: ${{ github.ref }}
   tag:
-    description: 'New image version Tag'
+    description: 'Image Revision Tag'
     required: true
   checkout:
-    description: 'Perfrorm checkout on passed ref as initial step, set to false if expected to run on modified workdir'
-    default: 'true'
+    description: 'Perform Checkout on passed ref as initial step, set to false if expected to run on modified workdir'
+    default: 'false'
   context:
     description: 'Docker buildx context'
     default: '.'
@@ -131,9 +132,6 @@ runs:
       id: release-meta
       shell: bash
       run: |
-        clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
-        echo "clean_tag=${clean_tag}" >> "$GITHUB_OUTPUT"
-
         if [[ -n '${{ inputs.image_name }}' ]]; then
           image='${{ inputs.image_name }}'
         else
@@ -145,12 +143,53 @@ runs:
               image='${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.package }}'
               ;;
             *)
-              echo "::error::Unsupported registry '${{ inputs.registry }}' (expected: ghcr | ecr)"
+              echo '::error::Registry ${{ inputs.registry }} NOT supported (expected: ghcr | ecr)'
               exit 1
               ;;
           esac
         fi
         echo "image=${image}" >> "$GITHUB_OUTPUT"
+
+        # TODO: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+        echo "ismain=$(git branch -a --contains ${GITHUB_SHA} | grep 'master$' | wc -l)" >> $GITHUB_OUTPUT
+
+        echo "slug=${GITHUB_REF}" >> $GITHUB_OUTPUT
+        echo "sha=${GITHUB_SHA_SHORT}" >> $GITHUB_OUTPUT
+        echo "branch=${GITHUB_HEAD_REF_SLUG}" >> $GITHUB_OUTPUT
+
+        if [[ ${{ inputs.tag }} != '' ]] then 
+          clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
+          echo "ctag=${clean_tag}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Specific tag provided [${{ inputs.tag }}] using for build -> ${clean_tag}"
+          echo "image_tag=${clean_tag}" >> "$GITHUB_OUTPUT"
+
+        elif [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+          echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_REF#refs/tags/})
+          if [[ -z "${ctag}" ]]; then
+            echo "::error::Release TAG NOT Found!"
+            exit 1
+          fi
+          echo "ctag=${ctag}" >> $GITHUB_OUTPUT
+          echo "image_tag=${ctag}" >> "$GITHUB_OUTPUT"
+
+        elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
+          echo "ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})" >> $GITHUB_OUTPUT
+
+          previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
+          echo "::debug::Found previous TAG [$PTAG]"
+          if [[ -z "$previous_tag" ]]; then 
+            echo echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
+            previous_tag=v0.0.0
+          fi
+          echo "ptag=${previous_tag}" >> $GITHUB_OUTPUT
+          cptag=$(sed -e 's/[/+_:. @$]/-/g' <<< ${PTAG})
+          echo "cptag=${cptag}" >> $GITHUB_OUTPUT
+          echo "cptagbase=${cptag%%-*}" >> $GITHUB_OUTPUT
+
+          echo "image_tag=${ptag}-${ctag}.${GITHUB_SHA_SHORT}" >> "$GITHUB_OUTPUT"
+        fi
 
     # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
@@ -205,7 +244,7 @@ runs:
       id: image-digest
       shell: bash
       run: |
-        SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} --format '{{ .Size }}')
+        SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} --format '{{ .Size }}')
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
         echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
