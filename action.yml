@@ -157,11 +157,12 @@ runs:
         echo "sha=${GITHUB_SHA_SHORT}" >> $GITHUB_OUTPUT
         echo "branch=${GITHUB_HEAD_REF_SLUG}" >> $GITHUB_OUTPUT
 
+        image_tag=${sha}
         if [[ "${{ inputs.tag }}" != '' ]] then 
           clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
           echo "ctag=${clean_tag}" >> "$GITHUB_OUTPUT"
           echo "::notice::Specific tag provided [${{ inputs.tag }}] using for build -> ${clean_tag}"
-          echo "image_tag=${clean_tag}" >> "$GITHUB_OUTPUT"
+          image_tag=${clean_tag}
 
         elif [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
           echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
@@ -171,7 +172,7 @@ runs:
             exit 1
           fi
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
-          echo "image_tag=${ctag}" >> "$GITHUB_OUTPUT"
+          image_tag=${ctag}
 
         elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
           echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
@@ -189,9 +190,10 @@ runs:
           echo "cptag=${cptag}" >> $GITHUB_OUTPUT
           echo "cptagbase=${cptag%%-*}" >> $GITHUB_OUTPUT
 
-          echo "image_tag=${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}" >> "$GITHUB_OUTPUT"
+          image_tag=${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}
         fi
-        echo "::notice::Calculated image_tag ->  [${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}]"
+        echo "image_tag=${image_tag}" >> "$GITHUB_OUTPUT"
+        echo "::notice::Using image_tag -> ${image_tag}"
 
     # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
