@@ -162,17 +162,18 @@ runs:
           clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
           echo "ctag=${clean_tag}" >> "$GITHUB_OUTPUT"
           echo "::notice::Specific tag provided [${{ inputs.tag }}] using for build -> ${clean_tag}"
-          image_tag=${clean_tag}
+          image_tag=${{ inputs.tag }}
 
         elif [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
-          echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          tag=${GITHUB_REF#refs/tags/}
+          echo "tag=${tag}" >> $GITHUB_OUTPUT
           ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_REF#refs/tags/})
           if [[ -z "${ctag}" ]]; then
             echo "::error::Release TAG NOT Found!"
             exit 1
           fi
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
-          image_tag=${ctag}
+          image_tag=${tag}
 
         elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
           echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
