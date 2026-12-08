@@ -21,6 +21,11 @@ inputs:
     default: '.'
     required: true
     type: string
+  docker_root:
+    description: 'Docker buildx root'
+    default: '.'
+    required: true
+    type: string
   package:
     description: 'Name of the package under ./docker to build'
     default: ${{ github.repository }}
@@ -183,7 +188,7 @@ runs:
       uses: docker/build-push-action@v6
       id: docker-build
       with:
-        file: ${{ inputs.context }}/docker/${{ inputs.package }}.${{ inputs.flavour }}/Dockerfile
+        file: ${{ inputs.docker_root }}/docker/${{ inputs.package }}.${{ inputs.flavour }}/Dockerfile
         context: ${{ inputs.context }}
         tags: |
           ${{
