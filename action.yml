@@ -179,9 +179,9 @@ runs:
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
           previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
-          echo "::notify::Found previous TAG [$previous_tag]"
+          echo "::notice::Found previous TAG [$previous_tag]"
           if [[ -z "$previous_tag" ]]; then 
-            echo echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
+            echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
             previous_tag=v0.0.0
           fi
           echo "ptag=${previous_tag}" >> $GITHUB_OUTPUT
@@ -191,7 +191,7 @@ runs:
 
           echo "image_tag=${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}" >> "$GITHUB_OUTPUT"
         fi
-        echo "::notify::Calculated image_tag ->  [${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}]"
+        echo "::notice::Calculated image_tag ->  [${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}]"
 
     # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
@@ -228,14 +228,14 @@ runs:
           ${{
             format('{0}:{1}',
             steps.release-meta.outputs.image,
-            steps.release-meta.outputs.clean_tag)
+            steps.release-meta.outputs.image_tag)
           }}
         load: ${{ inputs.load }}
         push: ${{ inputs.push }}
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         build-args: |
-          IMAGE_REVISION=${{ steps.release-meta.outputs.clean_tag }}
+          IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}
         secrets: |
           github_token=${{ inputs.github_token }}
@@ -248,8 +248,8 @@ runs:
       run: |
         SIZE=$(docker images --filter=reference=${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} --format '{{ .Size }}')
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
-        echo "tag=${{ steps.release-meta.outputs.clean_tag }}" >> "$GITHUB_OUTPUT"
+        echo "tag=${{ steps.release-meta.outputs.image_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
-        echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.clean_tag }} [ ${SIZE} ]"
+        echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
