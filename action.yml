@@ -105,7 +105,7 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Checkout repository
+    - name: Checkout [ ${{ inputs.ref }} ]
       if: inputs.checkout == 'true'
       uses: actions/checkout@v6
       with:
