@@ -16,6 +16,10 @@ inputs:
     description: 'New image version Tag'
     required: true
     type: string
+  checkout:
+    description: 'Perfrorm checkout on passed ref as initial step, set to false if expected to run on modified workdir'
+    default: true
+    type: boolean
   context:
     description: 'Docker buildx context'
     default: '.'
@@ -120,6 +124,7 @@ runs:
   using: "composite"
   steps:
     - name: Checkout repository
+      if: ${{ inputs.checkout }}
       uses: actions/checkout@v6
       with:
         repository: "${{ inputs.repository }}"
