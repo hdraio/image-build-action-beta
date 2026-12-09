@@ -43,5 +43,5 @@ WORKDIR /app
 
 COPY --from=compliance /tmp/compliance.ok /app/compliance.ok
 COPY --from=build /app/dummy.txt /app/
-COPY  dummy.assert /app/
+COPY dummy.assert /app/
 
