@@ -22,3 +22,5 @@ including enterprise use, requires a commercial license** — contact
 [info@hdra.io](mailto:info@hdra.io).
 
 Each version converts to the Apache License 2.0 four years after its release.
+
+See [quickstart.md](./quickstart.md) for setup and usage.

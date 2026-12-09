@@ -1,0 +1,271 @@
+# Getting Started — HDRA Build Kit (`image-build-action`)
+
+A composite GitHub Action that builds a Docker image with **Buildx** and pushes it
+to **GitHub Container Registry (GHCR)** or **Amazon ECR**. It also handles
+image tagging, GHA layer caching, build args and BuildKit secrets.
+
+> **License:** Business Source License 1.1. Free for individuals, non-profits,
+> education and small organizations (< 25 people and < USD 1M annual revenue).
+> Any other production use requires a commercial license — contact
+> [info@hdra.io](mailto:info@hdra.io). See [LICENSE](./LICENSE).
+
+---
+
+## 1. Lay out your Dockerfiles
+
+The action finds Dockerfiles by **package name** and **flavour**:
+
+```
+<docker_root>/docker/<package>.<flavour>/Dockerfile
+```
+
+Example repository:
+
+```
+my-service/
+├── docker/
+│   ├── my-service.alpine/
+│   │   └── Dockerfile
+│   └── my-service.debian/
+│       └── Dockerfile
+└── src/
+    └── ...
+```
+
+| Input         | Default                        | Meaning                                   |
+|---------------|--------------------------------|-------------------------------------------|
+| `docker_root` | `.`                            | Directory that contains `docker/`         |
+| `package`     | repository name                | `<package>` part of the folder name       |
+| `flavour`     | `alpine`                       | `<flavour>` part of the folder name       |
+| `context`     | `.`                            | Build context passed to `docker buildx`   |
+
+---
+
+## 2. Minimal workflow (GHCR)
+
+Create `.github/workflows/build.yml`:
+
+```yaml
+name: Build Image
+
+on:
+  release:
+    types: [published]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write      # push to ghcr.io
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: hdraio/image-build-action-beta@rc-0
+        id: image
+        with:
+          registry: ghcr
+          flavour: alpine
+          push: true
+
+      - run: echo "Built ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}"
+```
+
+The image is published as:
+
+```
+ghcr.io/<repository_owner>/<package>:<tag>
+```
+
+Authentication uses the job's `GITHUB_TOKEN` automatically. Do not forget the
+`packages: write` permission.
+
+---
+
+## 3. Pushing to Amazon ECR
+
+ECR access uses GitHub OIDC, so no static AWS keys are stored in GitHub.
+
+**One-time AWS setup**
+
+1. Add the GitHub OIDC identity provider to your AWS account
+   (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`).
+2. Create an IAM role (default name: `github-actions-ecr-access`) that:
+   - trusts the OIDC provider for your repository
+     (`repo:<owner>/<repo>:*`), and
+   - allows ECR push (e.g. `AmazonEC2ContainerRegistryPowerUser`, or a
+     narrower policy for your repositories).
+3. Create the ECR repository named after your `package`.
+
+**Workflow**
+
+```yaml
+permissions:
+  contents: read
+  id-token: write      # required for OIDC
+
+steps:
+  - uses: actions/checkout@v6
+  - uses: hdraio/image-build-action-beta@rc-0
+    with:
+      registry: ecr
+      aws_account_id: '123456789012'
+      aws_region: eu-central-1
+      aws_role: github-actions-ecr-access   # optional, this is the default
+      push: true
+```
+
+The image is published as:
+
+```
+<aws_account_id>.dkr.ecr.<aws_region>.amazonaws.com/<package>:<tag>
+```
+
+---
+
+## 4. Image tags
+
+If you do not set `tag`, the action picks one from the triggering event:
+
+| Event            | Tag                                          | Example                        |
+|------------------|----------------------------------------------|--------------------------------|
+| `release`        | The release tag                              | `v1.4.0`                       |
+| `pull_request`   | `<last tag on base>-<pr branch>.<short sha>` | `v1.4.0-feature-login.1a2b3c4d`|
+| `tag` input set  | Your value                                   | `nightly`                      |
+
+If the base branch has no tag yet, `v0.0.0` is used. For other events
+(for example a plain `push`), set `tag` explicitly:
+
+```yaml
+with:
+  tag: ${{ github.sha }}
+```
+
+Every build also receives the build arg `IMAGE_REVISION` with the final tag, so you
+can embed it in the image:
+
+```dockerfile
+ARG IMAGE_REVISION
+LABEL org.opencontainers.image.revision=$IMAGE_REVISION
+```
+
+To publish to a custom image name, set `image_name` (fully qualified, without
+a tag), e.g. `image_name: ghcr.io/acme/custom-name`.
+
+---
+
+## 5. Build args and secrets
+
+Both use newline-separated `KEY=VALUE` pairs.
+
+```yaml
+with:
+  build_args: |
+    NODE_ENV=production
+    APP_VERSION=1.2.3
+  build_secrets: |
+    npm_token=${{ secrets.NPM_TOKEN }}
+```
+
+Use them in the Dockerfile:
+
+```dockerfile
+ARG NODE_ENV
+ARG APP_VERSION
+
+RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
+    npm ci
+```
+
+Secrets are mounted only for the `RUN` step that uses them. They are **not**
+stored in image layers. Never pass credentials through `build_args`.
+
+The action always provides one secret, `github_token`, for example to pull private
+dependencies from GitHub:
+
+```dockerfile
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
+    git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
+```
+
+---
+
+## 6. Inputs reference
+
+| Input            | Default                     | Description |
+|------------------|-----------------------------|-------------|
+| `registry`       | `ghcr`                      | `ghcr` or `ecr` |
+| `package`        | repository name             | Package folder / image name |
+| `flavour`        | `alpine`                    | Dockerfile flavour |
+| `docker_root`    | `.`                         | Directory that contains `docker/` |
+| `context`        | `.`                         | Docker build context |
+| `tag`            | *(auto, see §4)*            | Explicit image tag |
+| `image_name`     | *(derived from registry)*   | Fully-qualified image repository override |
+| `push`           | `false`                     | Push the image after build |
+| `load`           | `false`                     | Load the image into the runner's Docker |
+| `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
+| `build_secrets`  | `''`                        | Extra build secrets (`KEY=VALUE` per line) |
+| `checkout`       | `false`                     | Check out `repository`@`ref` before building |
+| `repository`     | current repository          | Repository to check out when `checkout: true` |
+| `ref`            | current ref                 | Ref to check out when `checkout: true` |
+| `github_token`   | `github.token`              | Token for checkout and GHCR login |
+| `aws_account_id` | `''`                        | AWS account id (ECR) |
+| `aws_region`     | `''`                        | AWS region (ECR) |
+| `aws_role`       | `github-actions-ecr-access` | IAM role name to assume (ECR) |
+
+## 7. Outputs
+
+| Output     | Description |
+|------------|-------------|
+| `image`    | Fully-qualified image repository (no tag) |
+| `tag`      | Tag that was built |
+| `size`     | Image size. Only filled when `load: true` |
+| `registry` | Registry that was used (`ghcr` / `ecr`) |
+
+---
+
+## 8. Tips and troubleshooting
+
+- **`Registry … NOT supported`**: `registry` must be exactly `ghcr` or `ecr`.
+- **Dockerfile not found**: check the path
+  `<docker_root>/docker/<package>.<flavour>/Dockerfile`.
+- **`denied` when pushing to GHCR**: add `packages: write` to the workflow
+  `permissions`.
+- **ECR `Not authorized to perform sts:AssumeRoleWithWebIdentity`**: add
+  `id-token: write` and check the role's trust policy for your repository.
+- **Empty `size` output**: set `load: true`.
+- **Caching**: layers are cached in the GitHub Actions cache per `package`.
+  Builds of the same package share the cache automatically.
+- **Build only on demand in PRs**: run the job only when a label is present:
+
+  ```yaml
+  if: github.event_name == 'release' ||
+      contains(github.event.pull_request.labels.*.name, 'build')
+  ```
+
+## 9. Testing locally
+
+You can run the workflow locally with [act](https://github.com/nektos/act):
+
+```bash
+act workflow_dispatch -W .github/workflows/test.yml \
+  -s GITHUB_TOKEN="$(gh auth token)" -e event.json
+```
+
+You can also build the sample Dockerfile without GitHub Actions:
+
+```bash
+make -C test/docker/test-p.alpine build
+```
+
+---
+
+## Commercial licensing & support
+
+Companies outside the free-use grant need a commercial license. For licensing,
+support or custom integrations, contact **[info@hdra.io](mailto:info@hdra.io)**.
+
+Copyright (c) 2025 Oleh B. (hdra.io). All rights reserved.
