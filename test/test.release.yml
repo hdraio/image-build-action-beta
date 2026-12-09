@@ -67,10 +67,7 @@ jobs:
           tag: ${{ needs.head-refs.outputs.tag }}
           push: false
           build-args: 
-            SLACK_WEBHOOK_URL: ${{ secrets.ARKIS_IMAGE_BUILD_SLACK_WEBHOOK_URL }}
-            AWS_ACCOUNT_ID: ${{ secrets.ARKIS_ECR_AWS_ACCOUNT_ID }}
-            AWS_REGION: ${{ vars.ARKIS_ECR_AWS_REGION }}
-            GOINSTALL_GITHUB_TOKEN: ${{ secrets.ARKIS_GOINSTALL_GITHUB_TOKEN }}
+            TEST_ARG: '12345foo'
       - name: Verify output
         run: |
           echo "Output: ${{ steps.test.outputs.image }}:${{ steps.test.outputs.tag }} [ ${{ steps.test.outputs.size }} ]"
