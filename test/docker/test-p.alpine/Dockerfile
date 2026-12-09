@@ -24,8 +24,8 @@ RUN --mount=type=secret,id=secret_01,env=SECRET_01 \
 FROM build AS compliance
 WORKDIR /app
 
-COPY  /app/dummy.assert /app/
 COPY --from=build /app/dummy.txt /app/
+COPY  dummy.assert /app/
 RUN 
 
 RUN cat dummy.txt && \
@@ -43,5 +43,5 @@ WORKDIR /app
 
 COPY --from=compliance /tmp/compliance.ok /app/compliance.ok
 COPY --from=build /app/dummy.txt /app/
-COPY  /app/dummy.assert /app/
+COPY  dummy.assert /app/
 
