@@ -32,7 +32,7 @@ jobs:
       )
 
     steps:
-    - uses: action.yml
+    - uses: ./action.yml
       id: image-build
       with:
         context: ./test/src
