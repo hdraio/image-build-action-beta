@@ -39,7 +39,7 @@ inputs:
     default: 'alpine'
   load:
     description: 'Load image on the job worker'
-    default: false
+    default: true
   push:
     description: 'Push image to the registry after build'
     default: false
