@@ -8,9 +8,11 @@ Image-build composite beta
 act workflow_dispatch -W  test.yml -s GITHUB_TOKEN="$(gh auth token)" -e event.json \ 
     --env GITHUB_REPOSITORY_OWNER=hdraio \
     --env GITHUB_REPOSITORY=hdraio/image-build-action-beta
+```
+    
+### License
 
-## License
-
+```
 Copyright (c) 2025 Oleh B. (hdra.io). All rights reserved.
 
 This project is licensed under the [Business Source License 1.1](./LICENSE).
