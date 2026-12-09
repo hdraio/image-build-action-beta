@@ -10,14 +10,14 @@ inputs:
   repository:
     description: 'Source repository to build'
     default: ${{ github.repository }}
-    required: true
+    required: false
   ref:
     description: 'Git ref to build from'
-    required: true
+    required: false
     default: ${{ github.ref }}
   tag:
     description: 'Image Revision Tag'
-    required: true
+    required: false
   checkout:
     description: 'Perform Checkout on passed ref as initial step, set to false if expected to run on modified workdir'
     default: 'false'
