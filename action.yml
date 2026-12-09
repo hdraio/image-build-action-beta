@@ -1,3 +1,7 @@
+# Copyright (c) 2025 Oleh B. (hdra.io). All rights reserved.
+# SPDX-License-Identifier: BUSL-1.1
+# Commercial use beyond the Additional Use Grant requires a license: info@hdra.io
+
 name: 'Build Docker Image [HDRA Build Kit]'
 description: 'Build  Docker image [GHCR / ECR]'
 
