@@ -156,7 +156,7 @@ runs:
         echo "branch=${GITHUB_HEAD_REF_SLUG}" >> $GITHUB_OUTPUT
 
         image_tag=${sha}
-        if [[ "${{ inputs.tag }}" != '' ]] then 
+        if [[ "${{ inputs.tag }}" != '' ]]; then 
           clean_tag=$(sed -e 's/[/+_: @$]/-/g' <<< '${{ inputs.tag }}')
           echo "ctag=${clean_tag}" >> "$GITHUB_OUTPUT"
           echo "::notice::Specific tag provided [${{ inputs.tag }}] using for build -> ${clean_tag}"
