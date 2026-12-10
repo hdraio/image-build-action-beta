@@ -4,6 +4,12 @@
 
 name: 'Build Docker Image [HDRA Build Kit]'
 description: 'Build  Docker image [GHCR / ECR]'
+author: 'hdra.io'
+
+branding:
+  icon: 'package'
+  color: 'green'
+
 
 inputs:
   # --- Build inputs -----------------------------------------------------
