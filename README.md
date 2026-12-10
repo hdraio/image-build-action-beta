@@ -1,8 +1,40 @@
 # image-build-action-beta
-Image-build composite beta
+GitHub Action for building semantically tagged docker images from your
+repository events (raised PR's and releases) within HDRA Build Kit logic.
+
+## Quickstart
+```
+name: HDRA CI Build Image Action
+
+on:
+  release:
+    types:
+    - published
 
 
-### Test Locally: 
+permissions:
+  contents: read
+  packages: write # Required when using ghcr.io
+
+jobs:
+  hdra-ci:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: hdraio/image-build-action-beta@v0.1.0
+      id: image-build
+      with:
+        flavour: alpine
+        package: test
+        context: /src
+        docker_root: ./test
+```
+
+The action is based on hdra build kit project structure: 
+* `docker/test.alpine/` directory with a `Dockerfile` is present in you repository
+* specified `Dockerfile` is exepecting context from ./src 
+* refer to [example.yml](./test/example.yml)
+
+## Test Locally with ACT 
 ```
 
 act workflow_dispatch -W test/example.yml -s GITHUB_TOKEN="$(gh auth token)" -e event.json \ 
