@@ -34,6 +34,7 @@ The action is based on hdra build kit project structure:
 * specified `Dockerfile` is exepecting context from ./src 
 * refer to [example.yml](./test/example.yml)
 
+Full size [quickstart](./quickstart,md) guide is available!
 ## Test Locally with ACT 
 ```
 
