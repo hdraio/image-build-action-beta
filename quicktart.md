@@ -70,8 +70,6 @@ jobs:
           registry: ghcr
           flavour: alpine
           push: true
-
-      - run: echo "Built ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}"
 ```
 
 The image is published as:
