@@ -30,8 +30,8 @@ jobs:
 ```
 
 The action is based on hdra build kit project structure: 
-* `docker/test.alpine/` directory with a `Dockerfile` is present in you repository
-* specified `Dockerfile` is exepecting context from ./src 
+* `docker/test.alpine/` directory with a `Dockerfile` is present in your repository
+* specified `Dockerfile` is exepecting context from `./src`
 * refer to [example.yml](./test/example.yml)
 
 Full size [quickstart](./quickstart.md) guide is available!
