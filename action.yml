@@ -105,6 +105,9 @@ outputs:
   registry:
     description: 'Image Registry'
     value: ${{ inputs.registry }}
+  ismain:
+    description: 'Was the build triggered from origin/master branch'
+    value: ${{ steps.release-meta.outputs.ismain }}
 
 
 runs:
@@ -149,7 +152,7 @@ runs:
         echo "image=${image}" >> "$GITHUB_OUTPUT"
 
         # TODO: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
-        echo "ismain=$(git branch -a --contains ${GITHUB_SHA} | grep 'master$' | wc -l)" >> $GITHUB_OUTPUT
+        echo "ismain=$(git branch -a --contains ${GITHUB_SHA} | grep 'origin/master$' | wc -l)" >> $GITHUB_OUTPUT
 
         echo "slug=${GITHUB_REF}" >> $GITHUB_OUTPUT
         echo "sha=${GITHUB_SHA_SHORT}" >> $GITHUB_OUTPUT
