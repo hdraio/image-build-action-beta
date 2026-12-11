@@ -270,7 +270,7 @@ runs:
           org.opencontainers.image.source="${{ github.repository }}"
           org.opencontainers.image.version="${{ steps.release-meta.outputs.image_tag }}"
           org.opencontainers.image.revision="${{ steps.release-meta.outputs.sha }}"
-          ${{ input.extra_image_labels }}
+          ${{ inputs.extra_image_labels }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}
