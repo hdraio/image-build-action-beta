@@ -26,7 +26,7 @@ inputs:
     required: false
   checkout:
     description: 'Perform Checkout on passed ref as initial step, set to false if expected to run on modified workdir'
-    default: 'false'
+    default: 'true'
   context:
     description: 'Docker buildx context'
     default: '.'
@@ -46,9 +46,21 @@ inputs:
   load:
     description: 'Load image on the job worker'
     default: true
+  pr_label_prefix:
+    description: 'Label prefix for latest image build, set to empty to disable pr lable processing'
+    default: 'hdra:tag'
+    required: false
   push:
     description: 'Push image to the registry after build'
     default: false
+  extra_image_labels:
+    description: |
+      Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
+        extra_image_labels |
+          org.opencontainers.image.description="This is our main image"
+          maintainer="foo@example.com"
+    required: false
+    default: ''
   build_args:
     description: |
       Extra Docker build args, newline-separated KEY=VALUE pairs. Example:
@@ -182,17 +194,25 @@ runs:
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
           image_tag=${tag}
 
-        elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+        elif [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "push" ]]; then
           echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
-          ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then 
+            previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
+            ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.ref_name }} 2>/dev/null || true)
+            ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${{ github.ref_name }})
+          fi
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
-          previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
-          echo "::notice::Found previous TAG [$previous_tag]"
           if [[ -z "$previous_tag" ]]; then 
             echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
             previous_tag=v0.0.0
+          else
+            echo "::notice::Found previous TAG [$previous_tag]"
           fi
+
           echo "ptag=${previous_tag}" >> $GITHUB_OUTPUT
           cptag=$(sed -e 's/[/+_:. @$]/-/g' <<< ${ptag})
           echo "cptag=${cptag}" >> $GITHUB_OUTPUT
@@ -200,13 +220,14 @@ runs:
 
           image_tag=${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}
         fi
+
         echo "image_tag=${image_tag}" >> "$GITHUB_OUTPUT"
         echo "::notice::Using image_tag -> ${image_tag}"
 
     # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
       if: inputs.registry == 'ghcr'
-      uses: docker/login-action@v3
+      uses: docker/login-action@v4
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
@@ -229,7 +250,7 @@ runs:
       uses: docker/setup-buildx-action@v4
 
     - name: 'Build and push container'
-      uses: docker/build-push-action@v6
+      uses: docker/build-push-action@v7
       id: docker-build
       with:
         file: ${{ inputs.docker_root }}/docker/${{ inputs.package }}.${{ inputs.flavour }}/Dockerfile
@@ -244,6 +265,12 @@ runs:
         push: ${{ inputs.push }}
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
+        labels: |
+          org.opencontainers.image.vendor="${{ github.repository_owner }}"
+          org.opencontainers.image.source="${{ github.repository }}"
+          org.opencontainers.image.version="${{ steps.release-meta.outputs.image_tag }}"
+          org.opencontainers.image.revision="${{ steps.release-meta.outputs.sha }}"
+          ${{ inputs.extra_image_labels }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}
@@ -263,3 +290,64 @@ runs:
         echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
+    - name: Process PR Build Labels
+      if: >
+        github.event_name == 'pull_request' && 
+        inputs.pr_label_prefix != '' 
+      env:
+        LABEL_PREFIX: ${{ inputs.pr_label_prefix }}
+        TAG: ${{ steps.image-digest.outputs.tag }}
+      uses: actions/github-script@v9
+      with:
+        script: |
+          const label_prefix = process.env.LABEL_PREFIX || 'hdra:tag';
+          const max_length = 50;
+
+          const tag = process.env.TAG;
+          if (!tag) {
+            core.setFailed('Image tag empty, cannot apply label!'); 
+            return;
+          }
+
+          const raw = `${label_prefix}:${tag}`;
+          const newLabel = raw.length > max_length
+            ? `${label_prefix}:${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}` 
+            : raw; 
+
+          const repo = { owner: context.repo.owner, repo: context.repo.repo };
+          const issue_number = context.issue.number;
+
+          const { data: current } = await github.rest.issues.listLabelsOnIssue({
+            ...repo,
+            issue_number
+          });
+
+          const stale = current.filter(l => l.name.startsWith(`${label_prefix}:`) && l.name !== newLabel);
+          const applied = current.some(l => l.name === newLabel);
+
+          if (stale.length === 0 && applied) {
+            core.info(`Label '${newLabel}' already applied.`);
+            return;
+          }
+
+          if (stale.length) {
+            core.info(`Removing stale labels: ${stale.map(l => l.name).join(', ')}`);
+            await Promise.all(
+              stale.map(l =>
+                github.rest.issues.removeLabel({ ...repo, issue_number, name: l.name })
+              )
+            );
+          }
+
+          try {
+            await github.rest.issues.createLabel({ ...repo, name: newLabel, color: 'c90076' });
+          } catch (err) {
+            const alreadyExists =
+              err.status === 422 && /already_exists/i.test(err.message || '');
+            if (!alreadyExists) throw err;
+          }
+
+          if (!applied) {
+            core.info(`Adding label '${newLabel}' to PR #${issue_number}`);
+            await github.rest.issues.addLabels({ ...repo, issue_number, labels: [newLabel] });
+          }

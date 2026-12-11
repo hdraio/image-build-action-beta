@@ -1,15 +1,25 @@
 name: HDRA CI Build Image Action
 
 on:
+  # Every release (tag) will trigger image build
   release:
     types:
     - published
+  # This trigger processes labeled PR's (usually build / deploy) labels to ship consecutive
+  # images on new push / sync events. This allows to choose PR's ready for the pipeline and
+  # developers choose themselves which to label for the CI
   pull_request:
     types: 
     - labeled 
     - unlabeled 
     - synchronize
     - reopened
+  # Normally we skip this trigger as you mainly want builds from accordingly tagged PR's 
+  # and rarely direct branch commit builds, this will also produce double-build on release
+  push:           
+    branches: 
+    - master     # If not every master commit is tagged, but you still want image  built
+    - release/*  # Build for any release branch, even if there's no PR yet
 
 concurrency:
   group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
@@ -19,11 +29,14 @@ permissions:
   contents: read
   id-token: write
   packages: write # Required when using ghcr.io
+  attestations: write # Required to write attestations
+  pull-requests: writea # Required for PR label processing
 
 jobs:
   hdra-ci:
     runs-on: ubuntu-latest
     if: 
+      github.event_name == 'push' ||
       github.event_name == 'release' ||
       (
        github.event_name == 'pull_request' && 
@@ -46,3 +59,5 @@ jobs:
         build_secrets: |
           secret_01=secret_01_value
           secret_02=secret_02_value
+        extra_image_labels: |
+          maintainer=test@hdra.io

@@ -52,6 +52,8 @@ on:
   release:
     types: [published]
   pull_request:
+  push:
+    branches: [master]
 
 permissions:
   contents: read
@@ -63,6 +65,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # full history + tags, needed for automatic tags
 
       - uses: hdraio/image-build-action-beta@rc-0
         id: image
@@ -107,6 +111,8 @@ permissions:
 
 steps:
   - uses: actions/checkout@v6
+    with:
+      fetch-depth: 0
   - uses: hdraio/image-build-action-beta@rc-0
     with:
       registry: ecr
@@ -132,15 +138,84 @@ If you do not set `tag`, the action picks one from the triggering event:
 |------------------|----------------------------------------------|--------------------------------|
 | `release`        | The release tag                              | `v1.4.0`                       |
 | `pull_request`   | `<last tag on base>-<pr branch>.<short sha>` | `v1.4.0-feature-login.1a2b3c4d`|
-| `tag` input set  | Your value                                   | `nightly`                      |
+| `push` (branch)  | `<last tag on branch>-<branch>.<short sha>`  | `v1.4.0-master.1a2b3c4d`       |
+| `tag` input set  | Your value (overrides all of the above)      | `nightly`                      |
 
-If the base branch has no tag yet, `v0.0.0` is used. For other events
-(for example a plain `push`), set `tag` explicitly:
+- The last tag is found with `git describe` on the base branch (PRs) or the
+  pushed branch (push). This needs full history and tags, so check out with
+  `fetch-depth: 0`. Otherwise no tag is found.
+- If no tag is found, `v0.0.0` is used and a warning is logged.
+- Branch names are made Docker-safe: `/ _ + : . @ $` and spaces become `-`
+  (e.g. `release/2.0` → `release-2-0`).
+
+For any other event (`workflow_dispatch`, `schedule`, …), set `tag` explicitly:
 
 ```yaml
 with:
   tag: ${{ github.sha }}
 ```
+
+### Building on push
+
+Use `push` to build images from branches that are not tagged yet, for example
+every commit on `master` or on release branches before a PR exists:
+
+```yaml
+on:
+  release:
+    types: [published]
+  pull_request:
+    types: [labeled, unlabeled, synchronize, reopened]
+  push:
+    branches:
+      - master       # image for every master commit, even if not tagged
+      - release/*    # release branches, even before a PR is opened
+
+concurrency:
+  group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'release' ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'build'))
+    steps:
+      - uses: hdraio/image-build-action-beta@v0.1.0
+        id: image
+        with:
+          registry: ghcr
+          push: true
+          checkout: true
+```
+
+Example results for the last tag `v1.4.0`:
+
+| Trigger                         | Image tag                          |
+|---------------------------------|------------------------------------|
+| push to `master`                | `v1.4.0-master.1a2b3c4d`           |
+| push to `release/2.0`           | `v1.4.0-release-2-0.1a2b3c4d`      |
+| PR `feature/login` → `master`   | `v1.4.0-feature-login.1a2b3c4d`    |
+| release `v1.5.0` published      | `v1.5.0`                           |
+
+Notes:
+
+- **Filter by `branches:`.** Without a filter, pushing a git tag also
+  triggers `push` and builds a tag like `v0.0.0-v1-5-0.<sha>`. Build
+  tagged versions with the `release` event instead.
+- **Avoid duplicate builds.** A commit on a branch that matches `push.branches`
+  (e.g. `release/2.0`) and also has an open PR labeled `build` is built twice,
+  once per event, with different tags.
+- **`cancel-in-progress: true`** cancels an older `master` build when a newer
+  commit arrives. Set it to `false` if every commit must get an image.
 
 Every build also receives the build arg `IMAGE_REVISION` with the final tag, so you
 can embed it in the image:
@@ -206,9 +281,9 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 | `load`           | `false`                     | Load the image into the runner's Docker |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
 | `build_secrets`  | `''`                        | Extra build secrets (`KEY=VALUE` per line) |
-| `checkout`       | `false`                     | Check out `repository`@`ref` before building |
-| `repository`     | current repository          | Repository to check out when `checkout: true` |
-| `ref`            | current ref                 | Ref to check out when `checkout: true` |
+| `checkout`       | `true`                      | Check out `repository`@`ref` before building |
+| `repository`     | current repository        | Repository to check out when `checkout: true` |
+| `ref`            | current ref               | Ref to check out when `checkout: true` |
 | `github_token`   | `github.token`              | Token for checkout and GHCR login |
 | `aws_account_id` | `''`                        | AWS account id (ECR) |
 | `aws_region`     | `''`                        | AWS region (ECR) |
@@ -237,10 +312,16 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 - **Empty `size` output**: set `load: true`.
 - **Caching**: layers are cached in the GitHub Actions cache per `package`.
   Builds of the same package share the cache automatically.
-- **Build only on demand in PRs**: run the job only when a label is present:
+- **Tag starts with `v0.0.0`** even though the repo has tags: check out with
+  `fetch-depth: 0` so `git describe` can see tags and history.
+- **Empty or odd tag on `workflow_dispatch` / `schedule`**: these events
+  are not tagged automatically. Set the `tag` input.
+- **Build only on demand in PRs**: run the job only when a label is present,
+  while still building every push and release:
 
   ```yaml
-  if: github.event_name == 'release' ||
+  if: github.event_name == 'push' ||
+      github.event_name == 'release' ||
       contains(github.event.pull_request.labels.*.name, 'build')
   ```
 

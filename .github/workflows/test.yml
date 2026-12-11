@@ -10,6 +10,11 @@ on:
     - unlabeled 
     - synchronize
     - reopened
+  push:
+    branches: 
+    - master 
+    - rls/* 
+    - release/*
 
 concurrency:
   group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
@@ -20,11 +25,13 @@ permissions:
   id-token: write
   packages: write
   attestations: write
+  pull-requests: write
 
 jobs:
   hdra-ci:
     runs-on: ubuntu-latest
     if: 
+      github.event_name == 'push' ||
       github.event_name == 'release' ||
       (
        github.event_name == 'pull_request' && 
@@ -37,6 +44,7 @@ jobs:
       id: image-build
       with:
         context: ./test/src
+        checkout: true
         flavour: alpine
         package: test-p
         docker_root: ./test
@@ -48,4 +56,6 @@ jobs:
         build_secrets: |
           secret_01=secret_01_value
           secret_02=secret_02_value
+        extra_image_labels: |
+          maintainer=test@hdra.io
 
