@@ -26,7 +26,7 @@ inputs:
     required: false
   checkout:
     description: 'Perform Checkout on passed ref as initial step, set to false if expected to run on modified workdir'
-    default: 'false'
+    default: 'true'
   context:
     description: 'Docker buildx context'
     default: '.'

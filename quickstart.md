@@ -281,9 +281,9 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 | `load`           | `false`                     | Load the image into the runner's Docker |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
 | `build_secrets`  | `''`                        | Extra build secrets (`KEY=VALUE` per line) |
-| `checkout`       | `false`                     | Check out `repository`@`ref` before building |
-| `repository`     | current repository          | Repository to check out when `checkout: true` |
-| `ref`            | current ref                 | Ref to check out when `checkout: true` |
+| `checkout`       | `true`                      | Check out `repository`@`ref` before building |
+| `repository`     | current repository        | Repository to check out when `checkout: true` |
+| `ref`            | current ref               | Ref to check out when `checkout: true` |
 | `github_token`   | `github.token`              | Token for checkout and GHCR login |
 | `aws_account_id` | `''`                        | AWS account id (ECR) |
 | `aws_region`     | `''`                        | AWS region (ECR) |
