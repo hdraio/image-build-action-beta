@@ -38,11 +38,12 @@ jobs:
       )
 
     steps:
-    - uses: actions/checkout@v6
+    # - uses: actions/checkout@v6
     - uses: ./
       id: image-build
       with:
         context: ./test/src
+        checkout: true
         flavour: alpine
         package: test-p
         docker_root: ./test
