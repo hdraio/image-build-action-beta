@@ -302,7 +302,7 @@ runs:
           const stale = current.filter(l => l.name.startsWith(`${label_prefix}:`) && l.name !== newLabel);
           const applied = current.some(l => l.name === newLabel);
 
-          await Promise.all(
+          await Promise.all([
             ...stale.map(l =>
               github.rest.issues.removeLabel({ ...repo, issue_number: context.issue.number, name: l.name })
             ),
