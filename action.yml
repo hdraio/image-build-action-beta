@@ -53,6 +53,14 @@ inputs:
   push:
     description: 'Push image to the registry after build'
     default: false
+  extra_image_labels:
+    description: |
+      Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
+        extra_image_labels |
+          org.opencontainers.image.description="This is our main image"
+          maintainer="foo@example.com"
+    required: false
+    default: ''
   build_args:
     description: |
       Extra Docker build args, newline-separated KEY=VALUE pairs. Example:
@@ -262,6 +270,7 @@ runs:
           org.opencontainers.image.source="${{ github.repository }}"
           org.opencontainers.image.version="${{ steps.release-meta.outputs.image_tag }}"
           org.opencontainers.image.revision="${{ steps.release-meta.outputs.sha }}"
+          ${{ input.extra_image_labels }}
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}

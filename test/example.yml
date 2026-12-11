@@ -59,3 +59,5 @@ jobs:
         build_secrets: |
           secret_01=secret_01_value
           secret_02=secret_02_value
+        extra_image_labels: |
+          maintainer=test@hdra.io
