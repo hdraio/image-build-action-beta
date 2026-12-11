@@ -29,6 +29,8 @@ permissions:
   contents: read
   id-token: write
   packages: write # Required when using ghcr.io
+  attestations: write # Required to write attestations
+  pull-requests: writea # Required for PR label processing
 
 jobs:
   hdra-ci:
