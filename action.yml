@@ -257,6 +257,11 @@ runs:
         push: ${{ inputs.push }}
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
+        labels: |
+          org.opencontainers.image.source="${{ github.repository }}"
+          org.opencontainers.image.version="${{ steps.release-meta.outputs.image_tag }}"
+          org.opencontainers.image.revision="${{ steps.release-meta.outputs.sha }}"
+          org.opencontainers.image.vendor="${{ github.repository_owner }}"
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}
@@ -291,8 +296,9 @@ runs:
 
           const raw = `${label_prefix}:${tag}`;
           const newLabel = raw.length > max_length
-            ? `${label_prefix}${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}`
+            ? `${label_prefix}:${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}` 
             : raw;
+
           const repo = { owner: context.repo.owner, repo: context.repo.repo };
 
           const { data: current } = await github.rest.issues.listLabelsOnIssue({
