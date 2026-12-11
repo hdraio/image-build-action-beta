@@ -284,7 +284,7 @@ runs:
     - name: Process PR Build Labels
       if: >
         github.event_name == 'pull_request' && 
-        inputs.pr_label_prefix !== '' 
+        inputs.pr_label_prefix != '' 
       env:
         LABEL_PREFIX: ${{ inputs.pr_label_prefix }}
         TAG: ${{ steps.image-digest.outputs.tag }}
