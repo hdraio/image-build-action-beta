@@ -1,16 +1,22 @@
 name: HDRA CI Build Image Action
 
 on:
+  # Every release (tag) will trigger image build
   release:
     types:
     - published
+  # This trigger processes labeled PR's (usually build / deploy) labels to ship consecutive
+  # images on new push / sync events. This allows to choose PR's ready for the pipeline and
+  # developers choose themselves which to label for the CI
   pull_request:
     types: 
     - labeled 
     - unlabeled 
     - synchronize
     - reopened
-  push:
+  # Normally we skip this trigger as you mainly want builds from accordingly tagged PR's 
+  # and rarely direct branch commit builds, this will also produce double-build on release
+  push:           
     branches: 
     - master     # If not every master commit is tagged, but you still want image  built
     - release/*  # Build for any release branch, even if there's no PR yet
