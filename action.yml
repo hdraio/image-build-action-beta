@@ -328,12 +328,15 @@ runs:
             );
           }
 
-          await Promise.all([
-            github.rest.issues.createLabel({ ...repo, name: newLabel, color: 'c90076' })
-              .catch(err => { if (err.status !== 422) throw err; })
-              .then(() => {
-                if (!applied) {
-                  return github.rest.issues.addLabels({ ...repo, issue_number: context.issue.number, labels: [newLabel] });
-                }
-              }),
-          ]);
+          try {
+            await github.rest.issues.createLabel({ ...repo, name: newLabel, color: 'c90076' });
+          } catch (err) {
+            const alreadyExists =
+              err.status === 422 && /already_exists/i.test(err.message || '');
+            if (!alreadyExists) throw err;
+          }
+
+          if (!applied) {
+            core.info(`Adding label '${newLabel}' to PR #${issue_number}`);
+            await github.rest.issues.addLabels({ ...repo, issue_number, labels: [newLabel] });
+          }
