@@ -184,14 +184,15 @@ runs:
 
         elif [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "push" ]]; then
           echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
-          ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})
-          echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then 
             previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
+            ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})
           elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.ref_name }} 2>/dev/null || true)
+            ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${{ github.ref_name }})
           fi
+          echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
           echo "::notice::Found previous TAG [$previous_tag]"
           if [[ -z "$previous_tag" ]]; then 
