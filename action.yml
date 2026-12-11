@@ -182,17 +182,23 @@ runs:
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
           image_tag=${tag}
 
-        elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+        elif [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "push" ]]; then
           echo "tag=${GITHUB_HEAD_REF}" >> $GITHUB_OUTPUT
           ctag=$(sed -e 's/[/_+:. @$]/-/g' <<< ${GITHUB_HEAD_REF})
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
-          previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then 
+            previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.base_ref }} 2>/dev/null || true)
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            previous_tag=$(git describe --tags --abbrev=0 refs/remotes/origin/${{ github.ref_name }} 2>/dev/null || true)
+          fi
+
           echo "::notice::Found previous TAG [$previous_tag]"
           if [[ -z "$previous_tag" ]]; then 
             echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
             previous_tag=v0.0.0
           fi
+
           echo "ptag=${previous_tag}" >> $GITHUB_OUTPUT
           cptag=$(sed -e 's/[/+_:. @$]/-/g' <<< ${ptag})
           echo "cptag=${cptag}" >> $GITHUB_OUTPUT
@@ -200,6 +206,7 @@ runs:
 
           image_tag=${previous_tag}-${ctag}.${GITHUB_SHA_SHORT}
         fi
+
         echo "image_tag=${image_tag}" >> "$GITHUB_OUTPUT"
         echo "::notice::Using image_tag -> ${image_tag}"
 
