@@ -258,10 +258,10 @@ runs:
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         labels: |
+          org.opencontainers.image.vendor="${{ github.repository_owner }}"
           org.opencontainers.image.source="${{ github.repository }}"
           org.opencontainers.image.version="${{ steps.release-meta.outputs.image_tag }}"
           org.opencontainers.image.revision="${{ steps.release-meta.outputs.sha }}"
-          org.opencontainers.image.vendor="${{ github.repository_owner }}"
         build-args: |
           IMAGE_REVISION=${{ steps.release-meta.outputs.image_tag }}
           ${{ inputs.build_args }}
