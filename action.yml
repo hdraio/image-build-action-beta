@@ -283,36 +283,52 @@ runs:
 
     - name: Process PR Build Labels
       if:   github.event_name == 'pull_request' 
+      env:
+        LABEL_PREFIX: ${{ inputs.pr_label_prefix }}
+        TAG: ${{ steps.image-digest.outputs.tag }}
       uses: actions/github-script@v9
       with:
         script: |
-          const label_prefix = '${{ inputs.pr_label_prefix }}';
+          const label_prefix = process.env.LABEL_PREFIX || 'hdra:tag';
           const max_length = 50;
 
-          const tag = '${{ steps.image-digest.outputs.tag }}';
+          const tag = process.env.TAG;
           if (!tag) {
-            core.setFailed('Image tag empty, cannot apply label!'); return;
+            core.setFailed('Image tag empty, cannot apply label!'); 
+            return;
           }
 
           const raw = `${label_prefix}:${tag}`;
           const newLabel = raw.length > max_length
             ? `${label_prefix}:${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}` 
-            : raw;
+            : raw; 
 
           const repo = { owner: context.repo.owner, repo: context.repo.repo };
+          const issue_number = context.issue.number;
 
           const { data: current } = await github.rest.issues.listLabelsOnIssue({
             ...repo,
-            issue_number: context.issue.number,
+            issue_number
           });
 
           const stale = current.filter(l => l.name.startsWith(`${label_prefix}:`) && l.name !== newLabel);
           const applied = current.some(l => l.name === newLabel);
 
+          if (stale.length === 0 && applied) {
+            core.info(`Label '${newLabel}' already applied.`);
+            return;
+          }
+
+          if (stale.length) {
+            core.info(`Removing stale labels: ${stale.map(l => l.name).join(', ')}`);
+            await Promise.all(
+              stale.map(l =>
+                github.rest.issues.removeLabel({ ...repo, issue_number, name: l.name })
+              )
+            );
+          }
+
           await Promise.all([
-            ...stale.map(l =>
-              github.rest.issues.removeLabel({ ...repo, issue_number: context.issue.number, name: l.name })
-            ),
             github.rest.issues.createLabel({ ...repo, name: newLabel, color: 'c90076' })
               .catch(err => { if (err.status !== 422) throw err; })
               .then(() => {
