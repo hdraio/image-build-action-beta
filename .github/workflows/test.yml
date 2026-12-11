@@ -10,6 +10,11 @@ on:
     - unlabeled 
     - synchronize
     - reopened
+  push:
+    branches: 
+    - master 
+    - rls/* 
+    - release/*
 
 concurrency:
   group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
