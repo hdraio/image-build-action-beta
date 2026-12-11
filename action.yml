@@ -194,10 +194,11 @@ runs:
           fi
           echo "ctag=${ctag}" >> $GITHUB_OUTPUT
 
-          echo "::notice::Found previous TAG [$previous_tag]"
           if [[ -z "$previous_tag" ]]; then 
             echo "::warning::Previous TAG is empty, fallback to [v0.0.0]"
             previous_tag=v0.0.0
+          else
+            echo "::notice::Found previous TAG [$previous_tag]"
           fi
 
           echo "ptag=${previous_tag}" >> $GITHUB_OUTPUT
