@@ -283,7 +283,7 @@ runs:
           const label_prefix = ${{ inputs.pr_label_prefix }};
           const max_length = 50;
 
-          const tag = '${{ image-digest.outputs.tag }}';
+          const tag = '${{ steps.image-digest.outputs.tag }}';
           if (!tag) {
             core.setFailed('Image tag empty, cannot apply label!'); return;
           }
