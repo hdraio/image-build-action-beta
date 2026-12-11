@@ -277,6 +277,7 @@ runs:
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
     - name: Process PR Build Labels
+      if:   github.event_name == 'pull_request' && 
       uses: actions/github-script@v9
       with:
         script: |
