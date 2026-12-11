@@ -46,6 +46,10 @@ inputs:
   load:
     description: 'Load image on the job worker'
     default: true
+  pr_label_prefix:
+    description: 'Label prefix for latest image build'
+    default: 'hdra:tag'
+    required: false
   push:
     description: 'Push image to the registry after build'
     default: false
@@ -272,3 +276,41 @@ runs:
         echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
+    - name: Process PR Build Labels
+      uses: actions/github-script@v9
+      with:
+        script: |
+          const label_prefix = ${{ inputs.pr_label_prefix }};
+          const max_length = 50;
+
+          const tag = '${{ image-digest.outputs.tag }}';
+          if (!tag) {
+            core.setFailed('Image tag empty, cannot apply label!'); return;
+          }
+
+          const raw = `${label_prefix}:${tag}`;
+          const newLabel = raw.length > MAX_LEN
+            ? `${label_prefix}${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}`
+            : raw;
+          const repo = { owner: context.repo.owner, repo: context.repo.repo };
+
+          const { data: current } = await github.rest.issues.listLabelsOnIssue({
+            ...repo,
+            issue_number: context.issue.number,
+          });
+
+          const stale = current.filter(l => l.name.startsWith(`${label_prefix}:`) && l.name !== newLabel);
+          const applied = current.some(l => l.name === newLabel);
+
+          await Promise.all(v
+            ...stale.map(l =>
+              github.rest.issues.removeLabel({ ...repo, issue_number: context.issue.number, name: l.name })
+            ),
+            github.rest.issues.createLabel({ ...repo, name: newLabel, color: 'c90076' })
+              .catch(err => { if (err.status !== 422) throw err; })
+              .then(() => {
+                if (!applied) {
+                  return github.rest.issues.addLabels({ ...repo, issue_number: context.issue.number, labels: [newLabel] });
+                }
+              }),
+          ]);
