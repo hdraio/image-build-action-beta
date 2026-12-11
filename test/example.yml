@@ -10,6 +10,10 @@ on:
     - unlabeled 
     - synchronize
     - reopened
+  push:
+    branches: 
+    - master     # If not every master commit is tagged, but you still want image  built
+    - release/*  # Build for any release branch, even if there's no PR yet
 
 concurrency:
   group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
@@ -24,6 +28,7 @@ jobs:
   hdra-ci:
     runs-on: ubuntu-latest
     if: 
+      github.event_name == 'push' ||
       github.event_name == 'release' ||
       (
        github.event_name == 'pull_request' && 
