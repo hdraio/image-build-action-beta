@@ -47,7 +47,7 @@ inputs:
     description: 'Load image on the job worker'
     default: true
   pr_label_prefix:
-    description: 'Label prefix for latest image build'
+    description: 'Label prefix for latest image build, set to empty to disable pr lable processing'
     default: 'hdra:tag'
     required: false
   push:
@@ -282,7 +282,9 @@ runs:
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
     - name: Process PR Build Labels
-      if:   github.event_name == 'pull_request' 
+      if: >
+        github.event_name == 'pull_request' && 
+        inputs.pr_label_prefix !== '' 
       env:
         LABEL_PREFIX: ${{ inputs.pr_label_prefix }}
         TAG: ${{ steps.image-digest.outputs.tag }}
