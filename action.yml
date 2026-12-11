@@ -280,7 +280,7 @@ runs:
       uses: actions/github-script@v9
       with:
         script: |
-          const label_prefix = ${{ inputs.pr_label_prefix }};
+          const label_prefix = '${{ inputs.pr_label_prefix }}';
           const max_length = 50;
 
           const tag = '${{ steps.image-digest.outputs.tag }}';
@@ -289,7 +289,7 @@ runs:
           }
 
           const raw = `${label_prefix}:${tag}`;
-          const newLabel = raw.length > MAX_LEN
+          const newLabel = raw.length > max_length
             ? `${label_prefix}${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}`
             : raw;
           const repo = { owner: context.repo.owner, repo: context.repo.repo };
@@ -302,7 +302,7 @@ runs:
           const stale = current.filter(l => l.name.startsWith(`${label_prefix}:`) && l.name !== newLabel);
           const applied = current.some(l => l.name === newLabel);
 
-          await Promise.all(v
+          await Promise.all(
             ...stale.map(l =>
               github.rest.issues.removeLabel({ ...repo, issue_number: context.issue.number, name: l.name })
             ),
