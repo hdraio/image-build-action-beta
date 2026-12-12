@@ -53,6 +53,12 @@ inputs:
   push:
     description: 'Push image to the registry after build'
     default: false
+  sign_image:
+    description: 'Sign Built Image with Cosign'
+    default: 'true'
+  verify_signature:
+    description: 'Verify pushed Signature after sign Step'
+    default: 'true'
   extra_image_labels:
     description: |
       Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
@@ -291,6 +297,7 @@ runs:
         echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
+
     - name: Process PR Build Labels
       if: >
         github.event_name == 'pull_request' && 
@@ -352,3 +359,27 @@ runs:
             core.info(`Adding label '${newLabel}' to PR #${issue_number}`);
             await github.rest.issues.addLabels({ ...repo, issue_number, labels: [newLabel] });
           }
+
+    - name: Setup Cosign
+      if: inputs.sign_image == 'true' 
+      uses: sigstore/cosign-installer@v4.1.4
+
+    - name: Sign Docker Image
+      if: inputs.sign_image == 'true' 
+      shell: bash
+      env:
+        IMAGE: ${{ steps.image-digest.outputs.image }}:{{ steps.image-digest.outputs.tag }}
+      run: cosign sign --yes "$IMAGE"
+
+    - name: Verify Image Signature
+      if: > 
+        inputs.sign_image == 'true' &&
+        inputs.verify_signature == 'true' 
+      shell: bash
+      env:
+        IMAGE: ${{ steps.image-digest.outputs.image }}:{{ steps.image-digest.outputs.tag }}
+      run: |
+        cosign verify \
+          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          "$IMAGE"
