@@ -368,7 +368,7 @@ runs:
       if: inputs.sign_image == 'true' 
       shell: bash
       env:
-        IMAGE: ${{ steps.image-digest.outputs.image }}:{{ steps.image-digest.outputs.tag }}
+        IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: cosign sign --yes "$IMAGE"
 
     - name: Verify Image Signature
@@ -377,7 +377,7 @@ runs:
         inputs.verify_signature == 'true' 
       shell: bash
       env:
-        IMAGE: ${{ steps.image-digest.outputs.image }}:{{ steps.image-digest.outputs.tag }}
+        IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: |
         cosign verify \
           --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
