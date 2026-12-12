@@ -396,3 +396,10 @@ runs:
           --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
           --certificate-oidc-issuer https://token.actions.githubusercontent.com \
           "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Generate Artifact Attestation
+      uses: actions/attest@v4
+      with:
+        subject-name: ${{ steps.image-digest.outputs.image }}
+        subject-digest: ${{ steps.image-digest.outputs.digest }}
+        push-to-registry: false
