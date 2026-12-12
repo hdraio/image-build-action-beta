@@ -365,7 +365,9 @@ runs:
       uses: sigstore/cosign-installer@v4.1.4
 
     - name: Sign Docker Image
-      if: inputs.sign_image == 'true' 
+      if: > 
+        inputs.push == 'true' &&
+        inputs.sign_image == 'true' 
       shell: bash
       env:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
@@ -373,6 +375,7 @@ runs:
 
     - name: Verify Image Signature
       if: > 
+        inputs.push == 'true' &&
         inputs.sign_image == 'true' &&
         inputs.verify_signature == 'true' 
       shell: bash
