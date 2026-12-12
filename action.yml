@@ -138,6 +138,7 @@ runs:
         repository: "${{ inputs.repository }}"
         ref: "${{ inputs.ref }}"
         token: "${{ inputs.github_token }}"
+        fetch-depth: 0
 
     - name: Process and prepare slugs
       uses: rlespinasse/github-slug-action@v5

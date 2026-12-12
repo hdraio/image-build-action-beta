@@ -59,20 +59,15 @@ permissions:
   contents: read
   packages: write       # push to ghcr.io
   id-token: write
-  pull-requests: write  # PR build labels (see §6)
+  pull-requests: write  # pr build labels 
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0   # full history + tags, needed for automatic tags
-
       - uses: hdraio/image-build-action-beta@v0.1.0
         id: image
         with:
-          checkout: false  # already checked out above with full history
           registry: ghcr
           flavour: alpine
           push: true
