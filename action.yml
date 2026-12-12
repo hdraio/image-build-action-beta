@@ -406,4 +406,4 @@ runs:
       with:
         subject-name: ${{ steps.image-digest.outputs.image }}
         subject-digest: ${{ steps.image-digest.outputs.digest }}
-        push-to-registry: false
+        push-to-registry: ${{ inputs.push }}
