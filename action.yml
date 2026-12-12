@@ -361,7 +361,9 @@ runs:
           }
 
     - name: Setup Cosign
-      if: inputs.sign_image == 'true' 
+      if: >
+       inputs.push == 'true' &&
+       inputs.sign_image == 'true' 
       uses: sigstore/cosign-installer@v4.1.4
 
     - name: Sign Docker Image
@@ -371,7 +373,7 @@ runs:
       shell: bash
       env:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
-      run: cosign sign --yes "$IMAGE"
+      run: cosign sign --yes "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Verify Image Signature
       if: > 
@@ -383,6 +385,6 @@ runs:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: |
         cosign verify \
-          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
+          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref_name }}" \
           --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-          "$IMAGE"
+          "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
