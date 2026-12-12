@@ -235,16 +235,16 @@ runs:
         password: ${{ inputs.github_token }}
 
     # --- ECR login --------------------------------------------------------
-    - name: Configure AWS credentials
+    - name: Configure AWS Credentials
       if: inputs.registry == 'ecr'
-      uses: aws-actions/configure-aws-credentials@v4
+      uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role }}
         aws-region: ${{ inputs.aws_region }}
 
-    - name: Login to Amazon ECR
+    - name: Login to iAWS ECR
       if: inputs.registry == 'ecr'
-      uses: aws-actions/amazon-ecr-login@v1
+      uses: aws-actions/amazon-ecr-login@v2
 
     # --- Build and Push --------------------------------------------------
     - name: 'Docker Buildx Setup'
