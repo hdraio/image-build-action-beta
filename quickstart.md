@@ -74,11 +74,8 @@ jobs:
 ```
 
 > **Checkout:** the action checks out the repository itself by default
-> (`checkout: true`). That checkout is shallow and has no tags, so automatic
-> tags for `pull_request` / `push` always start with `v0.0.0`. To get real
-> version tags, check out with `fetch-depth: 0` yourself and set
-> `checkout: false`, as above. If you set the `tag` input or only build on
-> `release`, the built-in checkout is fine.
+> (`checkout: true`). If you perform fetch outside action to get real
+> version tags, check out with `fetch-depth: 0` yourself.
 
 The image is published as:
 
@@ -86,7 +83,7 @@ The image is published as:
 ghcr.io/<repository_owner>/<package>:<tag>
 ```
 
-Authentication uses the job's `GITHUB_TOKEN` automatically. Do not forget the
+Authentication uses the job's `GITHUB_TOKEN` automatically it requires
 `packages: write` permission.
 
 ---
@@ -114,12 +111,8 @@ permissions:
   id-token: write      # required for OIDC
 
 steps:
-  - uses: actions/checkout@v6
-    with:
-      fetch-depth: 0
   - uses: hdraio/image-build-action-beta@v0.1.0
     with:
-      checkout: false
       registry: ecr
       aws_account_id: '123456789012'
       aws_region: eu-central-1
@@ -149,11 +142,11 @@ If you do not set `tag`, the action picks one from the triggering event:
 - The last tag is found with `git describe` on the base branch (PRs) or the
   pushed branch (push). This needs full history and tags, so check out with
   `fetch-depth: 0` and set `checkout: false`. Otherwise no tag is found.
-- If no tag is found, `v0.0.0` is used and a warning is logged.
+- If no tag is found we fallbakc to `v0.0.0`, a warning is logged.
 - Branch names are made Docker-safe: `/ _ + : . @ $` and spaces become `-`
   (e.g. `release/2.0` → `release-2-0`).
 
-For any other event (`workflow_dispatch`, `schedule`, …), set `tag` explicitly:
+NOTE: For any other event (`workflow_dispatch`, `schedule`, …), set `tag` explicitly:
 
 ```yaml
 with:
@@ -242,8 +235,7 @@ a tag), e.g. `image_name: ghcr.io/acme/custom-name`.
 
 ## 5. Image labels
 
-The action adds these [OCI labels](https://github.com/opencontainers/image-spec/blob/main/annotations.md)
-to every image:
+The action adds next [OCI labels](https://github.com/opencontainers/image-spec/blob/main/annotations.md) to every image:
 
 | Label                                 | Value                         |
 |---------------------------------------|-------------------------------|
@@ -272,20 +264,17 @@ docker inspect --format '{{ json .Config.Labels }}' <image>:<tag>
 
 ## 6. PR build labels
 
-On `pull_request` events, the action adds a label with the built tag to the PR,
-so you can see which image belongs to the PR:
+On `pull_request` events action adds a label with the latest succesfully 
+built tag to the PR, so you can correlate which image currently belongs to the PR:
 
 ```
 hdra:tag:v1.4.0-feature-login.1a2b3c4d
 ```
 
-- Each new build replaces the previous label, so only the latest tag is shown.
-- Labels are created in the repository if missing.
-- Labels are limited to 50 characters. Longer tags are shortened, keeping the
-  last 8 characters (the short SHA).
+- Each new build replaces previous label.
+- Labels are limited to 50 characters, when generated tag is longer - it will be truncated, keeping the last 8 characters (the short SHA).
 - Requires `pull-requests: write` in the workflow `permissions`.
-
-Change the prefix, or turn the feature off with an empty value:
+- Disable by setting `pr_label_prefix` to empty value('')
 
 ```yaml
 with:
@@ -335,22 +324,22 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 
 | Input            | Default                     | Description |
 |------------------|-----------------------------|-------------|
-| `registry`       | `ghcr`                      | `ghcr` or `ecr` |
+| `registry`       | `ghcr`                      | `ghcr` or `ecr`  (`gcr` support coming soon) |
 | `package`        | repository name             | Package folder / image name |
-| `flavour`        | `alpine`                    | Dockerfile flavour |
-| `docker_root`    | `.`                         | Directory that contains `docker/` |
-| `context`        | `.`                         | Docker build context |
-| `tag`            | *(auto, see §4)*            | Explicit image tag |
+| `flavour`        | `alpine`                    | Dockerfile flavour, for cases when you build mutiple images for the same service, or you tie multiple dependencies inside single repository which you prefer to release by the same tag |
+| `docker_root`    | `.`                         | Root folder with build sources `docker/package.flavour` when you dont want to put them in the build context `./src` so sensitve scripts or files are not exposed to actual docker build |
+| `context`        | `.`                         | Docker build context, usually `./src` |
+| `tag`            | *(auto, see #4)*            | Explicit image tag |
 | `image_name`     | *(derived from registry)*   | Fully-qualified image repository override |
-| `push`           | `false`                     | Push the image after build |
-| `load`           | `true`                      | Load the image into the runner's Docker |
-| `extra_image_labels` | `''`                    | Extra image labels (`KEY=VALUE` per line, see §5) |
-| `pr_label_prefix`| `hdra:tag`                  | PR build label prefix, `''` to disable (see §6) |
+| `push`           | `false`                     | Push the image to registry after build |
+| `load`           | `true`                      | Load the image into the runner's Docker, used to calculate size, and reuse in the next steps / jobs |
+| `extra_image_labels` | `''`                    | Extra image labels (`KEY=VALUE` per line, see #5) |
+| `pr_label_prefix`| `hdra:tag`                  | PR build label prefix, `''` to disable (see #6) |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
 | `build_secrets`  | `''`                        | Extra build secrets (`KEY=VALUE` per line) |
-| `checkout`       | `true`                      | Check out `repository`@`ref` before building (shallow, no tags) |
+| `checkout`       | `true`                      | Check out `repository`@`ref` before building |
 | `repository`     | current repository          | Repository to check out when `checkout: true` |
-| `ref`            | current ref                 | Ref to check out when `checkout: true` |
+| `ref`            | current ref                 | Ref to check out when `checkout: true`, you can pass custom reference |
 | `github_token`   | `github.token`              | Token for checkout and GHCR login |
 | `aws_account_id` | `''`                        | AWS account id (ECR) |
 | `aws_region`     | `''`                        | AWS region (ECR) |
