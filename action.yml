@@ -43,6 +43,9 @@ inputs:
     description: 'Image flavour to build'
     required: true
     default: 'alpine'
+  cache:
+    description: 'Enable or Disable docker cache'
+    default: 'true'
   load:
     description: 'Load image on the job worker'
     default: true
@@ -125,6 +128,9 @@ outputs:
   size:
     description: 'Image Size'
     value: ${{ steps.image-digest.outputs.size }}
+  digest:
+    description: 'Image Digest'
+    value: ${{ steps.image-digest.outputs.digest }}
 
   registry:
     description: 'Image Registry'
@@ -270,6 +276,7 @@ runs:
           }}
         load: ${{ inputs.load }}
         push: ${{ inputs.push }}
+        no-cache: ${{ inputs.cache == 'false' }}
         cache-from: type=gha,scope=${{ inputs.package }}
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         labels: |
@@ -294,6 +301,7 @@ runs:
         echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
         echo "tag=${{ steps.release-meta.outputs.image_tag }}" >> "$GITHUB_OUTPUT"
         echo "image=${{ steps.release-meta.outputs.image }}" >> "$GITHUB_OUTPUT"
+        echo "digest=${{ steps.docker-build.outputs.digest }}" >> "$GITHUB_OUTPUT"
         echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
@@ -385,6 +393,6 @@ runs:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: |
         cosign verify \
-          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref_name }}" \
+          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
           --certificate-oidc-issuer https://token.actions.githubusercontent.com \
           "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
