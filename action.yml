@@ -223,7 +223,7 @@ runs:
         fi
 
         echo "image_tag=${image_tag}" >> "$GITHUB_OUTPUT"
-        echo "::notice::Using image_tag -> ${image_tag}"
+        echo "::notice::Resolved image_tag <- ${image_tag}"
 
     # --- GHCR login -------------------------------------------------------
     - name: Login to GitHub Container Registry
