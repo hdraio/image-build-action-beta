@@ -52,19 +52,20 @@ on:
   release:
     types: [published]
   pull_request:
+  push:
+    branches: [master]
 
 permissions:
   contents: read
-  packages: write      # push to ghcr.io
+  packages: write       # push to ghcr.io
   id-token: write
+  pull-requests: write  # pr build labels 
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-
-      - uses: hdraio/image-build-action-beta@rc-0
+      - uses: hdraio/image-build-action-beta@v0.1.0
         id: image
         with:
           registry: ghcr
@@ -72,13 +73,17 @@ jobs:
           push: true
 ```
 
+> **Checkout:** the action checks out the repository itself by default
+> (`checkout: true`). If you perform fetch outside action to get real
+> version tags, check out with `fetch-depth: 0` yourself.
+
 The image is published as:
 
 ```
 ghcr.io/<repository_owner>/<package>:<tag>
 ```
 
-Authentication uses the job's `GITHUB_TOKEN` automatically. Do not forget the
+Authentication uses the job's `GITHUB_TOKEN` automatically it requires
 `packages: write` permission.
 
 ---
@@ -106,8 +111,7 @@ permissions:
   id-token: write      # required for OIDC
 
 steps:
-  - uses: actions/checkout@v6
-  - uses: hdraio/image-build-action-beta@rc-0
+  - uses: hdraio/image-build-action-beta@v0.1.0
     with:
       registry: ecr
       aws_account_id: '123456789012'
@@ -132,22 +136,96 @@ If you do not set `tag`, the action picks one from the triggering event:
 |------------------|----------------------------------------------|--------------------------------|
 | `release`        | The release tag                              | `v1.4.0`                       |
 | `pull_request`   | `<last tag on base>-<pr branch>.<short sha>` | `v1.4.0-feature-login.1a2b3c4d`|
-| `tag` input set  | Your value                                   | `nightly`                      |
+| `push` (branch)  | `<last tag on branch>-<branch>.<short sha>`  | `v1.4.0-master.1a2b3c4d`       |
+| `tag` input set  | Your value (overrides all of the above)      | `nightly`                      |
 
-If the base branch has no tag yet, `v0.0.0` is used. For other events
-(for example a plain `push`), set `tag` explicitly:
+- The last tag is found with `git describe` on the base branch (PRs) or the
+  pushed branch (push). This needs full history and tags, so check out with
+  `fetch-depth: 0` and set `checkout: false`. Otherwise no tag is found.
+- If no tag is found we fallbakc to `v0.0.0`, a warning is logged.
+- Branch names are made Docker-safe: `/ _ + : . @ $` and spaces become `-`
+  (e.g. `release/2.0` → `release-2-0`).
+
+NOTE: For any other event (`workflow_dispatch`, `schedule`, …), set `tag` explicitly:
 
 ```yaml
 with:
   tag: ${{ github.sha }}
 ```
 
+### Building on push
+
+Use `push` to build images from branches that are not tagged yet, for example
+every commit on `master` or on release branches before a PR exists:
+
+```yaml
+on:
+  release:
+    types: [published]
+  pull_request:
+    types: [labeled, unlabeled, synchronize, reopened]
+  push:
+    branches:
+      - master       # image for every master commit, even if not tagged
+      - release/*    # release branches, even before a PR is opened
+
+concurrency:
+  group: '${{ github.workflow }} @ ${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+  pull-requests: write   # PR build labels
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'release' ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'build'))
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: hdraio/image-build-action-beta@v0.1.0
+        id: image
+        with:
+          checkout: false
+          registry: ghcr
+          push: true
+```
+
+Example results for the last tag `v1.4.0`:
+
+| Trigger                         | Image tag                          |
+|---------------------------------|------------------------------------|
+| push to `master`                | `v1.4.0-master.1a2b3c4d`           |
+| push to `release/2.0`           | `v1.4.0-release-2-0.1a2b3c4d`      |
+| PR `feature/login` → `master`   | `v1.4.0-feature-login.1a2b3c4d`    |
+| release `v1.5.0` published      | `v1.5.0`                           |
+
+Notes:
+
+- **Filter by `branches:`.** Without a filter, pushing a git tag also
+  triggers `push` and builds a tag like `v0.0.0-v1-5-0.<sha>`. Build
+  tagged versions with the `release` event instead.
+- **Avoid duplicate builds.** A commit on a branch that matches `push.branches`
+  (e.g. `release/2.0`) and also has an open PR labeled `build` is built twice,
+  once per event, with different tags.
+- **`cancel-in-progress: true`** cancels an older `master` build when a newer
+  commit arrives. Set it to `false` if every commit must get an image.
+
 Every build also receives the build arg `IMAGE_REVISION` with the final tag, so you
-can embed it in the image:
+can use it inside the Dockerfile:
 
 ```dockerfile
 ARG IMAGE_REVISION
-LABEL org.opencontainers.image.revision=$IMAGE_REVISION
+RUN echo "$IMAGE_REVISION" > /app/VERSION
 ```
 
 To publish to a custom image name, set `image_name` (fully qualified, without
@@ -155,7 +233,58 @@ a tag), e.g. `image_name: ghcr.io/acme/custom-name`.
 
 ---
 
-## 5. Build args and secrets
+## 5. Image labels
+
+The action adds next [OCI labels](https://github.com/opencontainers/image-spec/blob/main/annotations.md) to every image:
+
+| Label                                 | Value                         |
+|---------------------------------------|-------------------------------|
+| `org.opencontainers.image.vendor`     | Repository owner              |
+| `org.opencontainers.image.source`     | `<owner>/<repo>`              |
+| `org.opencontainers.image.version`    | Image tag (see §4)            |
+| `org.opencontainers.image.revision`   | Short commit SHA (8 chars)    |
+
+Add your own labels with `extra_image_labels`, one `KEY=VALUE` per line. A
+label with the same key as a default label overrides it:
+
+```yaml
+with:
+  extra_image_labels: |
+    org.opencontainers.image.description=Main API image
+    maintainer=team@example.com
+```
+
+Inspect the labels of a built image:
+
+```bash
+docker inspect --format '{{ json .Config.Labels }}' <image>:<tag>
+```
+
+---
+
+## 6. PR build labels
+
+On `pull_request` events action adds a label with the latest succesfully 
+built tag to the PR, so you can correlate which image currently belongs to the PR:
+
+```
+hdra:tag:v1.4.0-feature-login.1a2b3c4d
+```
+
+- Each new build replaces previous label.
+- Labels are limited to 50 characters, when generated tag is longer - it will be truncated, keeping the last 8 characters (the short SHA).
+- Requires `pull-requests: write` in the workflow `permissions`.
+- Disable by setting `pr_label_prefix` to empty value('')
+
+```yaml
+with:
+  pr_label_prefix: 'img'   # → img:v1.4.0-feature-login.1a2b3c4d
+  # pr_label_prefix: ''    # disable PR labels
+```
+
+---
+
+## 7. Build args and secrets
 
 Both use newline-separated `KEY=VALUE` pairs.
 
@@ -191,41 +320,53 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 
 ---
 
-## 6. Inputs reference
+## 8. Inputs reference
 
 | Input            | Default                     | Description |
 |------------------|-----------------------------|-------------|
-| `registry`       | `ghcr`                      | `ghcr` or `ecr` |
+| `registry`       | `ghcr`                      | `ghcr` or `ecr`  (`gcr` support coming soon) |
 | `package`        | repository name             | Package folder / image name |
-| `flavour`        | `alpine`                    | Dockerfile flavour |
-| `docker_root`    | `.`                         | Directory that contains `docker/` |
-| `context`        | `.`                         | Docker build context |
-| `tag`            | *(auto, see §4)*            | Explicit image tag |
+| `flavour`        | `alpine`                    | Dockerfile flavour, for cases when you build mutiple images for the same service, or you tie multiple dependencies inside single repository which you prefer to release by the same tag |
+| `docker_root`    | `.`                         | Root folder with build sources `docker/package.flavour` when you dont want to put them in the build context `./src` so sensitve scripts or files are not exposed to actual docker build |
+| `context`        | `.`                         | Docker build context, usually `./src` |
+| `tag`            | *(auto, see #4)*            | Explicit image tag |
 | `image_name`     | *(derived from registry)*   | Fully-qualified image repository override |
-| `push`           | `false`                     | Push the image after build |
-| `load`           | `false`                     | Load the image into the runner's Docker |
+| `push`           | `false`                     | Push the image to registry after build |
+| `load`           | `true`                      | Load the image into the runner's Docker, used to calculate size, and reuse in the next steps / jobs |
+| `extra_image_labels` | `''`                    | Extra image labels (`KEY=VALUE` per line, see #5) |
+| `pr_label_prefix`| `hdra:tag`                  | PR build label prefix, `''` to disable (see #6) |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
 | `build_secrets`  | `''`                        | Extra build secrets (`KEY=VALUE` per line) |
-| `checkout`       | `false`                     | Check out `repository`@`ref` before building |
+| `checkout`       | `true`                      | Check out `repository`@`ref` before building |
 | `repository`     | current repository          | Repository to check out when `checkout: true` |
-| `ref`            | current ref                 | Ref to check out when `checkout: true` |
+| `ref`            | current ref                 | Ref to check out when `checkout: true`, you can pass custom reference |
 | `github_token`   | `github.token`              | Token for checkout and GHCR login |
 | `aws_account_id` | `''`                        | AWS account id (ECR) |
 | `aws_region`     | `''`                        | AWS region (ECR) |
 | `aws_role`       | `github-actions-ecr-access` | IAM role name to assume (ECR) |
 
-## 7. Outputs
+## 9. Outputs
 
 | Output     | Description |
 |------------|-------------|
 | `image`    | Fully-qualified image repository (no tag) |
 | `tag`      | Tag that was built |
-| `size`     | Image size. Only filled when `load: true` |
+| `size`     | Image size. Empty when `load: false` |
 | `registry` | Registry that was used (`ghcr` / `ecr`) |
+
+## 10. Permissions
+
+| Permission             | Needed for |
+|------------------------|------------|
+| `contents: read`       | Checkout |
+| `packages: write`      | Push to GHCR |
+| `id-token: write`      | ECR login via OIDC |
+| `pull-requests: write` | PR build labels (`pull_request` events, unless `pr_label_prefix: ''`) |
+| `attestations: write`  | Only if your workflow writes build attestations |
 
 ---
 
-## 8. Tips and troubleshooting
+## 11. Tips and troubleshooting
 
 - **`Registry … NOT supported`**: `registry` must be exactly `ghcr` or `ecr`.
 - **Dockerfile not found**: check the path
@@ -234,17 +375,29 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
   `permissions`.
 - **ECR `Not authorized to perform sts:AssumeRoleWithWebIdentity`**: add
   `id-token: write` and check the role's trust policy for your repository.
-- **Empty `size` output**: set `load: true`.
+- **Empty `size` output**: `load` is set to `false`. Remove it or set
+  `load: true`.
+- **`Resource not accessible by integration` on PRs**: the PR label step
+  needs `pull-requests: write`. Add it, or set `pr_label_prefix: ''`.
+- **Slow builds for large images**: `load: true` (the default) exports the
+  image into the runner's Docker. Set `load: false` if you only push.
 - **Caching**: layers are cached in the GitHub Actions cache per `package`.
   Builds of the same package share the cache automatically.
-- **Build only on demand in PRs**: run the job only when a label is present:
+- **Tag starts with `v0.0.0`** even though the repo has tags: the built-in
+  checkout is shallow. Check out with `fetch-depth: 0` and set
+  `checkout: false` (see §2).
+- **Empty or odd tag on `workflow_dispatch` / `schedule`**: these events
+  are not tagged automatically. Set the `tag` input.
+- **Build only on demand in PRs**: run the job only when a label is present,
+  while still building every push and release:
 
   ```yaml
-  if: github.event_name == 'release' ||
+  if: github.event_name == 'push' ||
+      github.event_name == 'release' ||
       contains(github.event.pull_request.labels.*.name, 'build')
   ```
 
-## 9. Testing locally
+## 12. Testing locally
 
 You can run the workflow locally with [act](https://github.com/nektos/act):
 
