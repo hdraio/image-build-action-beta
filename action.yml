@@ -66,8 +66,8 @@ inputs:
     description: 'Generate SLSA Attestation record for Image'
     default: 'false'
   trivy:
-    description: 'Perform tryvi scan on a Image after build'
-    default: 'true'
+    description: 'Perform post buld trivy scan on a Image'
+    default: 'false'
   extra_image_labels:
     description: |
       Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
