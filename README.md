@@ -35,6 +35,28 @@ The action is based on hdra build kit project structure:
 * refer to [example.yml](./test/example.yml)
 
 Full size [quickstart](./quickstart.md) guide is available!
+
+## Useful Commands
+Check built image labels directly form registry: 
+```
+docker buildx imagetools inspect {account_id}.dkr.ecr.{region}.amazonaws.com/{image_name}:{image_tag} \
+  --format '{{json .Image.Config.Labels}}'
+```
+
+Pull image SLSA Attestation (must be enabled via flag): 
+```
+docker buildx imagetools inspect {account_id}.dkr.ecr.{region}.amazonaws.com/{image_name}:{image_tag} \
+  --format "{{ json .Provenance.SLSA }}"
+```
+
+Verify image Cosign signature: 
+```
+          cosign verify \
+            --certificate-identity-regexp "https://github.com/{github_org}/{repository}/.github/workflows/{your_caller_workflow}@{specific_ref or matching regex}$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "{account_id}.dkr.ecr.{region}.amazonaws.com/{image_name}:{image_tag}" 
+```
+
 ## Test Locally with ACT 
 ```
 

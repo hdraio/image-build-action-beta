@@ -29,7 +29,8 @@ permissions:
   contents: read
   id-token: write
   packages: write # Required when using ghcr.io
-  attestations: write # Required to write attestations
+  attestations: write # Required by cosin and SLSA attestations
+  artifact-metadata: write # Required to create SLSA storage record 
   pull-requests: write # Required for PR label processing
 
 jobs:
