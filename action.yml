@@ -65,6 +65,9 @@ inputs:
   slsa:
     description: 'Generate SLSA Attestation record for Image'
     default: 'false'
+  trivy:
+    description: 'Perform tryvi scan on a Image after build'
+    default: 'true'
   extra_image_labels:
     description: |
       Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
@@ -376,6 +379,16 @@ runs:
             core.info(`Adding label '${newLabel}' to PR #${issue_number}`);
             await github.rest.issues.addLabels({ ...repo, issue_number, labels: [newLabel] });
           }
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@v0.36.0
+      with:
+        image-ref: '${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}'
+        format: 'table'
+        exit-code: '1'
+        ignore-unfixed: true
+        vuln-type: 'os,library'
+        severity: 'CRITICAL,HIGH'
 
     - name: Setup Cosign
       if: >
