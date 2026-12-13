@@ -3,7 +3,8 @@
 A composite GitHub Action that builds a Docker image with **Buildx** and pushes it
 to **GitHub Container Registry (GHCR)** or **Amazon ECR**. It also handles
 image tagging, GHA layer caching, build args and BuildKit secrets, and can
-optionally sign the image with **Cosign** and attach a **SLSA** provenance attestation.
+optionally sign the image with **Cosign**, attach a **SLSA** provenance attestation
+and scan it for vulnerabilities with **Trivy**.
 
 > **License:** Business Source License 1.1. Free for individuals, non-profits,
 > education and small organizations (< 25 people and < USD 1M annual revenue).
@@ -236,7 +237,7 @@ The action adds next [OCI labels](https://github.com/opencontainers/image-spec/b
 | Label                                 | Value                         |
 |---------------------------------------|-------------------------------|
 | `org.opencontainers.image.vendor`     | Repository owner              |
-| `org.opencontainers.image.source`     | `<owner>/<repo>`              |
+| `org.opencontainers.image.source`     | `https://github.com/<owner>/<repo>` |
 | `org.opencontainers.image.version`    | Image tag (see §4)            |
 | `org.opencontainers.image.revision`   | Short commit SHA (8 chars)    |
 
@@ -369,6 +370,26 @@ cosign verify \
   <image>:<tag>
 ```
 
+### Vulnerability scan (Trivy)
+
+Set `trivy: true` to scan the built image with
+[Trivy](https://github.com/aquasecurity/trivy-action) (off by default):
+
+```yaml
+with:
+  trivy: true
+```
+
+- Scans OS packages and libraries for **`CRITICAL` and `HIGH`**
+  vulnerabilities. Vulnerabilities without a fix are ignored.
+- **Fails the job** when a fixable `CRITICAL` / `HIGH` vulnerability is found.
+- The result table is added to the job summary (*Trivy Scan Results*),
+  also when the scan fails.
+- The image must be reachable: keep `load: true` (default) or set `push: true`.
+- The scan runs **after** push, SLSA attestation and PR labeling, but
+  **before** Cosign signing. A failed scan leaves the image pushed but
+  not signed.
+
 ---
 
 ## 9. Inputs reference
@@ -388,6 +409,7 @@ cosign verify \
 | `slsa`           | `false`                     | Generate SLSA provenance attestation (see #8) |
 | `sign_image`     | `false`                     | Sign the pushed image with Cosign, requires `push: true` (see #8) |
 | `verify`         | `true`                      | Verify attestation / signature after push (see #8) |
+| `trivy`          | `false`                     | Scan the image with Trivy, fails on fixable `CRITICAL` / `HIGH` vulnerabilities (see #8) |
 | `extra_image_labels` | `''`                    | Extra image labels (`KEY=VALUE` per line, see #5) |
 | `pr_label_prefix`| `hdra:tag`                  | PR build label prefix, `''` to disable (see #6) |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
@@ -446,6 +468,9 @@ cosign verify \
   `attestations: write` and `artifact-metadata: write` for `slsa: true`).
   `sign_image` does nothing
   without `push: true`.
+- **Job fails on the Trivy step**: the image has fixable `CRITICAL` / `HIGH`
+  vulnerabilities. See *Trivy Scan Results* in the job summary, update the
+  base image or packages, or set `trivy: false`.
 - **Tag starts with `v0.0.0`** even when the repo has tags: but peformed
   checkout is shallow. Check out with `fetch-depth: 0` and set
   `checkout: false` (see #2).

@@ -65,6 +65,9 @@ inputs:
   slsa:
     description: 'Generate SLSA Attestation record for Image'
     default: 'false'
+  trivy:
+    description: 'Perform post buld trivy scan on a Image'
+    default: 'false'
   extra_image_labels:
     description: |
       Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
@@ -376,6 +379,34 @@ runs:
             core.info(`Adding label '${newLabel}' to PR #${issue_number}`);
             await github.rest.issues.addLabels({ ...repo, issue_number, labels: [newLabel] });
           }
+
+    - name: Run Trivy vulnerability scanner
+      if: inputs.trivy == 'true'
+      uses: aquasecurity/trivy-action@v0.36.0
+      with:
+        image-ref: '${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}'
+        ignore-unfixed: true
+        vuln-type: 'os,library'
+        severity: 'CRITICAL,HIGH'
+        format: 'table'
+        output: 'trivy-results.txt' 
+        exit-code: '1' 
+
+    - name: Write Trivy to Summary
+      if: always() && inputs.trivy == 'true'
+      shell: bash
+      run: |
+        if [[ -s trivy-results.txt ]]; then
+          {
+            echo "### Trivy Scan Results"
+            echo "<details><summary>Expand</summary>"
+            echo ""
+            echo '```'
+            cat trivy-results.txt
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - name: Setup Cosign
       if: >
