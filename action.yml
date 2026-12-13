@@ -59,7 +59,7 @@ inputs:
   sign_image:
     description: 'Sign Built Image with Cosign'
     default: 'true'
-  verify_signature:
+  verify:
     description: 'Verify pushed Signature after sign Step'
     default: 'true'
   slsa:
@@ -295,7 +295,6 @@ runs:
           github_token=${{ inputs.github_token }}
           ${{ inputs.build_secrets }}
 
-
     - name: Generate Image digest
       id: image-digest
       shell: bash
@@ -308,6 +307,13 @@ runs:
         echo "::notice::Image: ${{ steps.release-meta.outputs.image }}:${{ steps.release-meta.outputs.image_tag }} [ ${SIZE} ]"
         echo "::notice::Digest:${{ steps.docker-build.outputs.digest }}"
 
+    - name: Generate SLSA Attestation
+      if:  inputs.slsa == 'true'
+      uses: actions/attest@v4
+      with:
+        subject-name: ${{ steps.image-digest.outputs.image }}
+        subject-digest: ${{ steps.image-digest.outputs.digest }}
+        push-to-registry: ${{ inputs.push }}
 
     - name: Process PR Build Labels
       if: >
@@ -386,24 +392,27 @@ runs:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: cosign sign --yes "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
-    - name: Verify Image Signature
+    - name: Verify Image Signatures
       if: > 
         inputs.push == 'true' &&
-        inputs.sign_image == 'true' &&
-        inputs.verify_signature == 'true' 
+        inputs.verify == 'true' && 
+        (
+          inputs.slsa || inputs.sign_image
+        )
       shell: bash
       env:
         IMAGE: ${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }}
       run: |
-        cosign verify \
-          --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
-          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-          "$IMAGE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+        if [[ '${{ inputs.slsa }}' == 'true' ]]; then
+          gh attestation verify oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }} --repo ${{ github.repository }}
+          echo "::notice::Verifed SLSA on oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }} ... OK"
+        fi
 
-    - name: Generate Artifact Attestation
-      if:  inputs.slsa == 'true'
-      uses: actions/attest@v4
-      with:
-        subject-name: ${{ steps.image-digest.outputs.image }}
-        subject-digest: ${{ steps.image-digest.outputs.digest }}
-        push-to-registry: ${{ inputs.push }}
+        if [[ '${{ inputs.sign_image }}' == 'true' ]]; then
+          cosign verify \
+            --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$IMAGE" 
+          echo "::notice::Verifed Cosign on https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }} ... OK"
+        fi
+
