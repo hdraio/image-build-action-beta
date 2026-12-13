@@ -393,7 +393,7 @@ runs:
         exit-code: '1' 
 
     - name: Write Trivy to Summary
-      if: always() && input.trivy
+      if: always() && inputs.trivy
       run: |
         if [[ -s trivy-results.txt ]]; then
           {
