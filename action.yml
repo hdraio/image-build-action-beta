@@ -394,6 +394,7 @@ runs:
 
     - name: Write Trivy to Summary
       if: always() && inputs.trivy == 'true'
+      shell: bash
       run: |
         if [[ -s trivy-results.txt ]]; then
           {
