@@ -2,7 +2,8 @@
 
 A composite GitHub Action that builds a Docker image with **Buildx** and pushes it
 to **GitHub Container Registry (GHCR)** or **Amazon ECR**. It also handles
-image tagging, GHA layer caching, build args and BuildKit secrets.
+image tagging, GHA layer caching, build args and BuildKit secrets, and can
+optionally sign the image with **Cosign** and attach a **SLSA** provenance attestation.
 
 > **License:** Business Source License 1.1. Free for individuals, non-profits,
 > education and small organizations (< 25 people and < USD 1M annual revenue).
@@ -141,8 +142,8 @@ If you do not set `tag`, the action picks one from the triggering event:
 
 - The last tag is found with `git describe` on the base branch (PRs) or the
   pushed branch (push). This needs full history and tags, so check out with
-  `fetch-depth: 0` and set `checkout: false`. Otherwise no tag is found.
-- If no tag is found we fallbakc to `v0.0.0`, a warning is logged.
+  `fetch-depth: 0` and set `checkout: false`. 
+- If no tag is found we fallback to `v0.0.0`, a warning is logged.
 - Branch names are made Docker-safe: `/ _ + : . @ $` and spaces become `-`
   (e.g. `release/2.0` → `release-2-0`).
 
@@ -188,14 +189,9 @@ jobs:
       (github.event_name == 'pull_request' &&
        contains(github.event.pull_request.labels.*.name, 'build'))
     steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
       - uses: hdraio/image-build-action-beta@v0.1.0
         id: image
         with:
-          checkout: false
           registry: ghcr
           push: true
 ```
@@ -320,7 +316,57 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 
 ---
 
-## 8. Inputs reference
+## 8. Image signing and SLSA attestation
+
+Both features are off by default and use keyless signing through GitHub OIDC,
+so no keys are stored in GitHub.
+
+```yaml
+permissions:
+  contents: read
+  packages: write       # push to ghcr.io
+  id-token: write       # OIDC for Cosign / attestation
+  attestations: write   # SLSA attestation
+
+steps:
+  - uses: hdraio/image-build-action-beta@v0.1.0
+    with:
+      registry: ghcr
+      push: true
+      slsa: true         # SLSA build provenance attestation
+      sign_image: true   # Cosign keyless signature
+      verify: true       # verify after push (default)
+```
+
+- **`slsa: true`** generates a build provenance attestation for the image
+  digest with `actions/attest`. When `push: true`, it is also pushed to the
+  registry. Needs `id-token: write` and `attestations: write`.
+- **`sign_image: true`** signs the pushed image (`<image>:<tag>`) with Cosign.
+  Runs only when `push: true`. Needs `id-token: write`. Cosign output is added
+  to the job summary.
+- **`verify: true`** (default) checks the result right after push:
+  - SLSA: `gh attestation verify oci://<image>@<digest> --repo <owner>/<repo>`
+  - Cosign: `cosign verify` with the identity of the calling workflow
+    (`https://github.com/<workflow_ref>`) and the GitHub OIDC issuer.
+
+  Set `verify: false` to skip it.
+
+Verify a signed image yourself:
+
+```bash
+# SLSA attestation
+gh attestation verify oci://<image>@<digest> --repo <owner>/<repo>
+
+# Cosign signature
+cosign verify \
+  --certificate-identity-regexp "https://github.com/<owner>/<repo>/.github/workflows/<workflow>.yml@.*$" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  <image>:<tag>
+```
+
+---
+
+## 9. Inputs reference
 
 | Input            | Default                     | Description |
 |------------------|-----------------------------|-------------|
@@ -333,6 +379,10 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 | `image_name`     | *(derived from registry)*   | Fully-qualified image repository override |
 | `push`           | `false`                     | Push the image to registry after build |
 | `load`           | `true`                      | Load the image into the runner's Docker, used to calculate size, and reuse in the next steps / jobs |
+| `cache`          | `true`                      | Use GHA layer cache, `false` builds with `--no-cache` |
+| `slsa`           | `false`                     | Generate SLSA provenance attestation (see #8) |
+| `sign_image`     | `false`                     | Sign the pushed image with Cosign, requires `push: true` (see #8) |
+| `verify`         | `true`                      | Verify attestation / signature after push (see #8) |
 | `extra_image_labels` | `''`                    | Extra image labels (`KEY=VALUE` per line, see #5) |
 | `pr_label_prefix`| `hdra:tag`                  | PR build label prefix, `''` to disable (see #6) |
 | `build_args`     | `''`                        | Extra build args (`KEY=VALUE` per line) |
@@ -345,28 +395,30 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 | `aws_region`     | `''`                        | AWS region (ECR) |
 | `aws_role`       | `github-actions-ecr-access` | IAM role name to assume (ECR) |
 
-## 9. Outputs
+## 10. Outputs
 
 | Output     | Description |
 |------------|-------------|
 | `image`    | Fully-qualified image repository (no tag) |
 | `tag`      | Tag that was built |
 | `size`     | Image size. Empty when `load: false` |
+| `digest`   | Image digest (`sha256:…`) |
 | `registry` | Registry that was used (`ghcr` / `ecr`) |
+| `ismain`   | `1` when the commit is on `origin/master`, otherwise `0` |
 
-## 10. Permissions
+## 11. Permissions
 
 | Permission             | Needed for |
 |------------------------|------------|
 | `contents: read`       | Checkout |
 | `packages: write`      | Push to GHCR |
-| `id-token: write`      | ECR login via OIDC |
+| `id-token: write`      | ECR login via OIDC, Cosign signing, SLSA attestation |
 | `pull-requests: write` | PR build labels (`pull_request` events, unless `pr_label_prefix: ''`) |
-| `attestations: write`  | Only if your workflow writes build attestations |
+| `attestations: write`  | SLSA attestation (`slsa: true`) |
 
 ---
 
-## 11. Tips and troubleshooting
+## 12. Tips and troubleshooting
 
 - **`Registry … NOT supported`**: `registry` must be exactly `ghcr` or `ecr`.
 - **Dockerfile not found**: check the path
@@ -382,10 +434,14 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
 - **Slow builds for large images**: `load: true` (the default) exports the
   image into the runner's Docker. Set `load: false` if you only push.
 - **Caching**: layers are cached in the GitHub Actions cache per `package`.
-  Builds of the same package share the cache automatically.
-- **Tag starts with `v0.0.0`** even though the repo has tags: the built-in
+  Builds of the same package share the cache automatically. Set
+  `cache: false` to force a clean build.
+- **Signing / attestation fails**: add `id-token: write` (and
+  `attestations: write` for `slsa: true`). `sign_image` does nothing
+  without `push: true`.
+- **Tag starts with `v0.0.0`** even when the repo has tags: but peformed
   checkout is shallow. Check out with `fetch-depth: 0` and set
-  `checkout: false` (see §2).
+  `checkout: false` (see #2).
 - **Empty or odd tag on `workflow_dispatch` / `schedule`**: these events
   are not tagged automatically. Set the `tag` input.
 - **Build only on demand in PRs**: run the job only when a label is present,
@@ -397,7 +453,7 @@ RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
       contains(github.event.pull_request.labels.*.name, 'build')
   ```
 
-## 12. Testing locally
+## 13. Testing locally
 
 You can run the workflow locally with [act](https://github.com/nektos/act):
 
