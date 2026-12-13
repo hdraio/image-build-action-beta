@@ -324,9 +324,10 @@ so no keys are stored in GitHub.
 ```yaml
 permissions:
   contents: read
-  packages: write       # push to ghcr.io
-  id-token: write       # OIDC for Cosign / attestation
-  attestations: write   # SLSA attestation
+  packages: write           # push to ghcr.io
+  id-token: write           # OIDC for Cosign / attestation
+  attestations: write       # SLSA attestation
+  artifact-metadata: write  # SLSA storage record (org repos, push: true)
 
 steps:
   - uses: hdraio/image-build-action-beta@v0.1.0
@@ -341,6 +342,10 @@ steps:
 - **`slsa: true`** generates a build provenance attestation for the image
   digest with `actions/attest`. When `push: true`, it is also pushed to the
   registry. Needs `id-token: write` and `attestations: write`.
+  When pushed, `actions/attest` also creates an artifact metadata storage
+  record (shown on `https://github.com/orgs/<org>/artifacts`), which needs
+  `artifact-metadata: write`. Storage records exist only for
+  organization-owned repositories.
 - **`sign_image: true`** signs the pushed image (`<image>:<tag>`) with Cosign.
   Runs only when `push: true`. Needs `id-token: write`. Cosign output is added
   to the job summary.
@@ -415,6 +420,7 @@ cosign verify \
 | `id-token: write`      | ECR login via OIDC, Cosign signing, SLSA attestation |
 | `pull-requests: write` | PR build labels (`pull_request` events, unless `pr_label_prefix: ''`) |
 | `attestations: write`  | SLSA attestation (`slsa: true`) |
+| `artifact-metadata: write` | SLSA storage record (`slsa: true` + `push: true`, org repos only) |
 
 ---
 
@@ -437,7 +443,8 @@ cosign verify \
   Builds of the same package share the cache automatically. Set
   `cache: false` to force a clean build.
 - **Signing / attestation fails**: add `id-token: write` (and
-  `attestations: write` for `slsa: true`). `sign_image` does nothing
+  `attestations: write` and `artifact-metadata: write` for `slsa: true`).
+  `sign_image` does nothing
   without `push: true`.
 - **Tag starts with `v0.0.0`** even when the repo has tags: but peformed
   checkout is shallow. Check out with `fetch-depth: 0` and set
