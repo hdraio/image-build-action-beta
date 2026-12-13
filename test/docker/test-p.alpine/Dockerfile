@@ -1,4 +1,4 @@
-FROM alpine:3.27 AS build
+FROM alpine:3.25 AS build
 
 RUN apk add --no-cache \
     bash \
