@@ -411,7 +411,7 @@ runs:
 
         if [[ '${{ inputs.sign_image }}' == 'true' ]]; then
           cosign verify \
-            --certificate-identity-regexp "https://github.com/${{ github.repository }}/.github/workflows/.+@${{ github.ref }}$" \
+            --certificate-identity-regexp "https://github.com/${{ github.workflow_ref }}$" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$IMAGE" 
           echo "::notice::Verifed Cosign on https://github.com/${{ github.workflow_ref }}$ ... OK"
