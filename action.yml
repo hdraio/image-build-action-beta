@@ -405,8 +405,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         if [[ '${{ inputs.slsa }}' == 'true' ]]; then
-          gh attestation verify oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }} --repo ${{ github.repository }}
-          echo "::notice::Verifed SLSA on oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.tag }} ... OK"
+          gh attestation verify oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.digest }} --repo ${{ github.repository }}
+          echo "::notice::Verifed SLSA on oci://${{ steps.image-digest.outputs.image }}:${{ steps.image-digest.outputs.digest }} ... OK"
         fi
 
         if [[ '${{ inputs.sign_image }}' == 'true' ]]; then
