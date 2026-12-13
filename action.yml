@@ -58,13 +58,13 @@ inputs:
     default: false
   sign_image:
     description: 'Sign Built Image with Cosign'
-    default: 'true'
+    default: 'false'
   verify:
     description: 'Verify pushed Signature after sign Step'
     default: 'true'
   slsa:
     description: 'Generate SLSA Attestation record for Image'
-    default: false
+    default: 'false'
   extra_image_labels:
     description: |
       Extra Labels for a target docker image, newline-separated KEY=VALUE pairs. Example:
