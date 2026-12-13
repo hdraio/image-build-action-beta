@@ -284,7 +284,7 @@ runs:
         cache-to: type=gha,mode=max,scope=${{ inputs.package }}
         labels: |
           org.opencontainers.image.vendor=${{ github.repository_owner }}
-          org.opencontainers.image.source=${{ github.repository }}
+          org.opencontainers.image.source=${{ github.repositoryUrl }}
           org.opencontainers.image.version=${{ steps.release-meta.outputs.image_tag }}
           org.opencontainers.image.revision=${{ steps.release-meta.outputs.sha }}
           ${{ inputs.extra_image_labels }}
