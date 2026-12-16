@@ -339,7 +339,7 @@ runs:
 
           const raw = `${label_prefix}:${tag}`;
           const newLabel = raw.length > max_length
-            ? `${label_prefix}:${tag.slice(0, max_length - label_prefix.length - 9)}.${tag.slice(-8)}` 
+            ? `${label_prefix}:${tag.slice(0, max_length - label_prefix.length - 10)}.${tag.slice(-8)}` 
             : raw; 
 
           const repo = { owner: context.repo.owner, repo: context.repo.repo };
